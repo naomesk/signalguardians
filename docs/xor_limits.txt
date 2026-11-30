@@ -1,0 +1,48 @@
+PriorityLink - XOR demo cipher: known limits (M3 security module)
+=================================================================
+
+Scope
+-----
+These notes describe the limits of the payload cipher used by module
+M3 (src/security.c). They apply only to encryption; integrity checking
+(CRC-32) is covered separately below.
+
+1. XOR with a single-byte key is NOT secure encryption
+------------------------------------------------------
+- Key space is only 256 values: brute force is trivial.
+- Known-plaintext attack: one known payload byte reveals the whole key
+  (payload[i] XOR plaintext[i] = XOR_KEY).
+- Statistical patterns survive encryption: identical plaintext bytes
+  map to identical ciphertext bytes, so structure leaks.
+- XOR is its own inverse, so encrypt and decrypt share one weak
+  primitive.
+
+2. Why it is used anyway
+------------------------
+- Purpose of M3 is to demonstrate WHERE payload protection sits in the
+  pipeline (seal before the queues, open after verification), not to
+  provide flight-grade security.
+- It is deterministic, stateless, allocation-free and portable C with
+  no OS calls, which keeps the module 100% testable on a PC.
+
+3. CRC-32 is integrity, not cryptography
+----------------------------------------
+- The checksum detects accidental corruption (bit flips in id, type,
+  length or the encrypted payload).
+- It is not tamper-resistant: an attacker can recompute the checksum
+  after modifying a message. It proves nothing about authenticity or
+  origin (no MAC, no signature).
+
+4. Relation to FreeRTOS: none
+-----------------------------
+- The weakness comes from the choice of cipher, not from the OS.
+- Module M3 performs no FreeRTOS calls at all; FreeRTOS constraints
+  (queue depths, tick-based backoff, task stack sizes) affect modules
+  M2, M4, M5 and M6, never the cipher itself.
+
+5. Upgrade path
+---------------
+- Other modules never call Xor_Encrypt / Xor_Decrypt directly; they use
+  Sec_Seal / Sec_Open only. Replacing the cipher (e.g. AES via mbedTLS)
+  or the checksum (e.g. HMAC) therefore requires changes only inside
+  security.c, with no impact on M1/M2/M4/M5/M6.
