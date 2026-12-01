@@ -1,0 +1,113 @@
+#include "logger.h"
+#include <stdio.h>
+#include <string.h>
+
+#define LOG_QUEUE_CAPACITY 64
+
+typedef struct {
+    uint32_t tick;
+    char type[16];
+    LogEvent_t ev;
+    uint32_t id;
+    uint32_t retries;
+    uint32_t qE;
+    uint32_t qS;
+    uint32_t qN;
+    bool has_msg;
+} LogEntry_t;
+
+/* Replace with your RTOS tick source and Queue_Depth integration */
+extern uint32_t System_GetTick(void);
+extern void Queue_Depth(uint32_t *qE, uint32_t *qS, uint32_t *qN);
+
+static LogEntry_t s_log_ring[LOG_QUEUE_CAPACITY];
+static volatile uint32_t s_head = 0;
+static volatile uint32_t s_tail = 0;
+static volatile uint32_t s_count = 0;
+static volatile uint32_t s_dropped = 0;
+
+static const char *event_to_str(LogEvent_t ev) {
+    switch (ev) {
+        case EV_SENT:         return "EV_SENT";
+        case EV_QUEUED:       return "EV_QUEUED";
+        case EV_RECEIVED:     return "EV_RECEIVED";
+        case EV_DELIVERED:    return "EV_DELIVERED";
+        case EV_RETRIED:      return "EV_RETRIED";
+        case EV_FAILED:       return "EV_FAILED";
+        case EV_CHECKSUM_BAD: return "EV_CHECKSUM_BAD";
+        case EV_CMD:          return "EV_CMD";
+        default:              return "EV_UNKNOWN";
+    }
+}
+
+/* Non-blocking: drops and increments counter if buffer is at capacity */
+void Log_Event(LogEvent_t ev, const Message_t *msg) {
+    if (s_count >= LOG_QUEUE_CAPACITY) {
+        s_dropped++;
+        return;
+    }
+
+    LogEntry_t entry;
+    memset(&entry, 0, sizeof(entry));
+    entry.tick = System_GetTick();
+    entry.ev = ev;
+
+    if (msg != NULL) {
+        entry.has_msg = true;
+        /* Map fields from your Message_t struct: type string, id, retries */
+        snprintf(entry.type, sizeof(entry.type), "MSG");
+        entry.id = 0;
+        entry.retries = 0;
+    } else {
+        entry.has_msg = false;
+        snprintf(entry.type, sizeof(entry.type), "-");
+        entry.id = 0;
+        entry.retries = 0;
+    }
+
+    Queue_Depth(&entry.qE, &entry.qS, &entry.qN);
+
+    s_log_ring[s_head] = entry;
+    s_head = (s_head + 1U) % LOG_QUEUE_CAPACITY;
+    s_count++;
+}
+
+static void emit_entry(const LogEntry_t *e) {
+    const char *ev_name = event_to_str(e->ev);
+    const char *type_str = e->has_msg ? e->type : "-";
+
+#if LOG_JSON
+    printf("{\"t\":%u,\"type\":\"%s\",\"ev\":\"%s\",\"id\":%u,\"r\":%u,\"qE\":%u,\"qS\":%u,\"qN\":%u}\n",
+           e->tick, type_str, ev_name, e->id, e->retries, e->qE, e->qS, e->qN);
+    fflush(stdout);
+#else
+    printf("[%u] [%s] [%s] id=%u retries=%u qE=%u qS=%u qN=%u\n",
+           e->tick, type_str, ev_name, e->id, e->retries, e->qE, e->qS, e->qN);
+#endif
+}
+
+/* Call from your priority <= 1 logger worker loop */
+static void logger_step_drain(void) {
+    while (s_count > 0) {
+        LogEntry_t e = s_log_ring[s_tail];
+        s_tail = (s_tail + 1U) % LOG_QUEUE_CAPACITY;
+        s_count--;
+        emit_entry(&e);
+    }
+}
+
+void Log_StackReport(void) {
+    logger_step_drain();
+    printf("[STACK_REPORT] dropped_log_lines=%u\n", s_dropped);
+#if LOG_JSON
+    fflush(stdout);
+#endif
+}
+
+void Logger_Start(void) {
+    s_head = 0;
+    s_tail = 0;
+    s_count = 0;
+    s_dropped = 0;
+    /* Create logger worker task at priority <= 1 invoking logger_step_drain() */
+}
