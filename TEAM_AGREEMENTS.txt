@@ -1,0 +1,49 @@
+PRIORITYLINK - TEAM AGREEMENTS (to validate before any coding)
+===============================================================
+
+BASES WE MUST AGREE ON
+----------------------
+
+1. ONE canonical Message struct
+   Module: M1/message (Duy) - DECISION: whole team, Duy leads
+   - Base = Duy's Message (SignalGuardian/include/signalguardians/message.h).
+   - ADD fields: length (uint16_t), timestamp (uint32_t), checksum (uint32_t).
+   - KEEP: int id, MessageType (GENERAL=1, SYSTEM=2, URGENT=3),
+     char payload[MESSAGE_PAYLOAD_CAPACITY=128], int retryCount.
+   - No second message definition may exist: the placeholder src/msg.h
+     (m3-security branch) is deleted at integration.
+
+2. Payload length rule
+   Module: M1/message + M3/security - DECISION: Duy + Denis (madenis12)
+   - strlen() CANNOT be used after XOR encryption (encrypted bytes may
+     contain 0x00).
+   - AGREED: message_create() fills "length" BEFORE encryption.
+   - Security API stays Sec_Seal(&msg) / Sec_Open(&msg), no extra parameter.
+
+3. Shared constants - one source of truth
+   Module: M1/message + retry - DECISION: Duy owns message.h, max10-lab
+   aligns retry config, Denis keeps XOR_KEY in config.h only.
+   - MESSAGE_PAYLOAD_CAPACITY (128) is THE payload limit.
+   - config.h must not redefine conflicting values (drop MSG_PAYLOAD_MAX 32).
+
+4. Coding conventions
+   Module: whole repo - DECISION: repo owner (naomesk), applies to all
+   - All sources under src/ with real .h/.c extensions.
+     => rename "logger H" -> src/logger.h, "logger c" -> src/logger.c.
+   - Nothing but docs at repo root.
+
+5. Security API rules
+   Module: M3/security - DECISION: Denis (madenis12)
+   - Other modules call ONLY Sec_Seal / Sec_Open.
+   - Xor_Encrypt / Xor_Decrypt stay internal to security.c.
+
+WHAT REMAINS TO FINISH THE JOB (in this order)
+----------------------------------------------
+1. Team validates points 1-2 (meeting or comments on this file).
+2. Merge duy-message -> main (Duy).
+3. PraiseAlvin renames/moves the logger files, adapts them to the real
+   Message (currently logs id=0, retries=0 as placeholders), merges to main.
+4. Denis (m3-security): rebase on main, delete placeholder src/msg.h,
+   align config.h, adapt security.c to the real Message, re-run PC tests.
+5. max10-lab (retry): rebase on main, use Message.retryCount.
+6. Final integration on main: full build + PC tests green.
