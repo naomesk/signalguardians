@@ -6,7 +6,7 @@
 #include "task.h"
 
 #include "config.h"
-#include "msg.h"
+
 #include "retry.h"
 #include "queue_mod.h"
 #include "logger.h"
@@ -15,11 +15,11 @@
 
 static TaskHandle_t s_testTask;
 static volatile TickType_t s_resentTick;
-static Message_t  s_resentMsg;
+static RetryMsg_t  s_resentMsg;
 static volatile int s_failedCount;
 static int s_errors;
 
-BaseType_t Queue_Send(const Message_t *m, TickType_t timeout)
+BaseType_t Queue_Send(const RetryMsg_t *m, TickType_t timeout)
 {
     (void)timeout;
     s_resentMsg  = *m;
@@ -28,11 +28,11 @@ BaseType_t Queue_Send(const Message_t *m, TickType_t timeout)
     return pdPASS;
 }
 
-void Log_Event(EventType_t ev, const Message_t *m)
+void Log_Event(LogEvent_t ev, const RetryMsg_t *m)
 {
     const char *name = (ev == EV_FAILED) ? "EV_FAILED" : (ev == EV_RETRIED) ? "EV_RETRIED" : "EV_OTHER";
     printf("[%lu] %s id=%lu retries=%u\n", (unsigned long)xTaskGetTickCount(),
-           name, (unsigned long)m->id, (unsigned)m->retries);
+           name, (unsigned long)m->id, (unsigned)m->retryCount);
     if (ev == EV_FAILED) s_failedCount++;
 }
 
@@ -46,13 +46,13 @@ static void Test_Task(void *pv)
 {
     (void)pv;
     const uint32_t expect_ms[3] = { 10, 20, 40 };
-    Message_t m;
+    RetryMsg_t m;
     TickType_t t0;
     char buf[64];
 
     printf("Case 1: Normal message\n");
     memset(&m, 0, sizeof m);
-    m.id = 1; m.type = MSG_NORMAL; m.retries = 0;
+    m.id = 1; m.type = GENERAL; m.retryCount = 0;
 
     for (int i = 0; i < 3; i++) {
         t0 = xTaskGetTickCount();
@@ -62,7 +62,7 @@ static void Test_Task(void *pv)
         snprintf(buf, sizeof buf, "retry %d after %lu ms (expected ~%lu)", i + 1,
                  (unsigned long)d, (unsigned long)expect_ms[i]);
         check(d + TOL_MS >= expect_ms[i] && d <= expect_ms[i] + TOL_MS, buf);
-        check(s_resentMsg.retries == i + 1, "retries counter incremented");
+        check(s_resentMsg.retryCount == i + 1, "retries counter incremented");
         m = s_resentMsg;
     }
     Retry_Report(&m);
@@ -71,7 +71,7 @@ static void Test_Task(void *pv)
 
     printf("Case 2: Emergency message\n");
     memset(&m, 0, sizeof m);
-    m.id = 2; m.type = MSG_EMERGENCY; m.retries = 0;
+    m.id = 2; m.type = URGENT; m.retryCount = 0;
     t0 = xTaskGetTickCount();
     Retry_Report(&m);
     if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100)) == 0) {
