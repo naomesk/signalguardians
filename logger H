@@ -1,0 +1,29 @@
+#ifndef LOGGER_H
+#define LOGGER_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+/* Forward declaration; replace or align with M1 Message_t definition */
+typedef struct Message_s Message_t;
+
+typedef enum {
+    EV_SENT = 0,
+    EV_QUEUED,
+    EV_RECEIVED,
+    EV_DELIVERED,
+    EV_RETRIED,
+    EV_FAILED,
+    EV_CHECKSUM_BAD,
+    EV_CMD
+} LogEvent_t;
+
+#ifndef LOG_JSON
+#define LOG_JSON 0
+#endif
+
+void Logger_Start(void);
+void Log_Event(LogEvent_t ev, const Message_t *msg);
+void Log_StackReport(void);
+
+#endif /* LOGGER_H */
