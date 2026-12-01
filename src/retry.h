@@ -1,8 +1,12 @@
-
+#ifndef RETRY_H
+#define RETRY_H
 
 #include "FreeRTOS.h"
-#include "msg.h"       
+#include "signalguardians/message.h"
+
+typedef Message RetryMsg_t;
+
 BaseType_t Retry_Start(void);
-BaseType_t Retry_Report(const Message_t *msg);
+BaseType_t Retry_Report(const RetryMsg_t *msg);
 
 #endif
