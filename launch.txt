@@ -1,0 +1,136 @@
+============================================================================
+ PriorityLink - how to build and test everything
+ (Linux machine + Windows PC)
+============================================================================
+
+Copy the whole project folder (prioritylink-final) to the target machine
+on a USB stick or a zip - everything is self-contained: the FreeRTOS
+kernel is inside the folder, no internet is needed.
+
+----------------------------------------------------------------------------
+PART 1 - MY LINUX MACHINE
+----------------------------------------------------------------------------
+
+Requirements: gcc, make, python3 (already on your machine).
+
+1. Build (clean build, ~10 s):
+
+     cd ~/Cours/OS/prioritylink-final
+     make clean
+     make -j4
+
+   -> no error, no warning; creates build/prioritylink and
+      build/test_security.
+
+2. Unit tests (security module, no RTOS needed):
+
+     make test
+
+   -> "ALL TESTS PASSED (0 failure(s))".
+
+3. Full proof - unit tests + 3 integration scenarios. The exit code is 0
+   only if EVERY acceptance check passed:
+
+     make check
+
+   Expected output: "ALL TESTS PASSED" once, then three scenario blocks
+   each ending with "ALL CHECKS PASSED (0 check(s) failed)".
+   To be sure the exit code is right, run:
+
+     make check ; echo "exit code: $?"
+
+   -> exit code: 0
+
+4. The demo scenarios in the terminal (what you show in class):
+
+     ./build/prioritylink --flood 100 --fail-percent 0 --flood-interval-ms 2
+     # alarm id=777 overtakes the Normal backlog; ALL CHECKS PASSED
+
+     ./build/prioritylink --flood 12 --system 3 --fail-percent 100
+     # every delivery fails: 3 retries (10/20/40 ms) each, then FAILED;
+     # still ALL CHECKS PASSED - nothing lost, no deadlock
+
+5. JSON log (one object per line, includes each payload's bytes):
+
+     make demo          # writes build/run.jsonl
+
+Quick all-in-one check before the presentation:
+
+     make clean && make -j4 && make test && make check && echo EVERYTHING OK
+
+----------------------------------------------------------------------------
+PART 2 - ANOTHER PC, ON WINDOWS
+----------------------------------------------------------------------------
+
+Two ways. Option A (recommended, simplest) or Option B (native Windows).
+
+--- OPTION A: WSL (Windows Subsystem for Linux) ---------------------------
+
+The project is pure C + POSIX: it runs unchanged inside WSL, on the
+FreeRTOS POSIX port, exactly like on your Linux machine.
+
+1. Install WSL once (PowerShell as Administrator):
+
+     wsl --install
+
+   then reboot and open the "Ubuntu" app.
+
+2. Inside Ubuntu:
+
+     sudo apt update && sudo apt install -y build-essential python3
+
+3. Copy the project folder into your WSL home (e.g. from the USB stick or
+   by downloading it), then run exactly the same commands as Part 1:
+
+     cd ~/prioritylink-final
+     make clean && make -j4
+     make test
+     make check ; echo "exit code: $?"
+
+--- OPTION B: native Windows (CMake + MinGW-w64 or Visual Studio) ---------
+
+The same sources also run natively on Windows on the FreeRTOS
+MSVC-MingW port. Requirements: CMake (comes with Visual Studio 2022, or
+cmake.org) and one of the two compilers below.
+
+B1. With MinGW-w64 (free, lightweight):
+
+     # install MinGW-w64 (e.g. via MSYS2: pacman -S mingw-w64-ucrt-x86_64-gcc)
+     # open a terminal where gcc and cmake are on PATH, in the project folder:
+
+     cmake -S . -B build -G "MinGW Makefiles"
+     cmake --build build
+     ctest --test-dir build
+
+B2. With Visual Studio 2022 (uses the MSVC-MingW FreeRTOS port too):
+
+     # "Developer PowerShell for VS 2022", in the project folder:
+
+     cmake -S . -B build
+     cmake --build build --config Release
+     ctest --test-dir build -C Release
+
+   ctest must report every test passing (unit tests + integration
+   scenarios - each scenario prints its own ALL CHECKS PASSED).
+
+B3. Run the demo binary produced by the build:
+
+     build\Release\prioritylink.exe --flood 100 --fail-percent 0
+     build\Release\prioritylink.exe --flood 12 --system 3 --fail-percent 100
+
+   (with MinGW the binary is in build\prioritylink.exe.)
+
+Notes on the native Windows build:
+  - the FreeRTOS MSVC-MingW port requires a multi-core machine;
+  - scripts\build_windows.sh cross-compiles Windows .exe files from
+    Linux (zig cc or x86_64-w64-mingw32-gcc) - a leftover convenience,
+    not needed on the Windows PC itself.
+
+----------------------------------------------------------------------------
+WHAT "EVERYTHING WORKS" MEANS (checklist)
+----------------------------------------------------------------------------
+  [ ] make -j4          -> builds, no error/warning
+  [ ] make test         -> ALL TESTS PASSED
+  [ ] make check        -> 3 x ALL CHECKS PASSED, exit code 0
+  [ ] demo scenarios    -> alarm overtakes the flood; 100% failure run
+                           still passes, nothing lost

@@ -1,0 +1,31 @@
+============================================================================
+ test/ - unit tests that run on a plain PC (no RTOS needed)
+============================================================================
+
+  test_security.c ... acceptance test of the security module (M3).
+                      Builds with a plain gcc command and runs without
+                      FreeRTOS, because security.c and msg.c are
+                      OS-free by design:
+
+                        make test
+                        # or:
+                        gcc -std=c99 -Wall -Wextra -pedantic \
+                            -o test_security test_security.c \
+                            ../../src/security.c ../../src/msg.c
+                        ./test_security
+
+                      What it proves:
+                        - 1000 random Sec_Seal -> Sec_Open round-trips
+                          restore the original payload;
+                        - flipping one bit in the payload, id, type or
+                          length => SEC_BAD_CHECKSUM, payload untouched;
+                        - changing retries/timestamp does NOT break the
+                          checksum (they are deliberately excluded);
+                        - NULL / oversize arguments are rejected;
+                        - CRC-32 matches the standard check value
+                          (CRC32("123456789") = 0xCBF43926).
+
+The full system (tasks, queues, retry) is verified by the integration
+scenarios instead: run "make check" at the project root - the three
+scenarios each print [PASS]/[FAIL] acceptance checks and exit non-zero
+if any check fails.

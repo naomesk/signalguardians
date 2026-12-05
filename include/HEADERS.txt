@@ -1,0 +1,24 @@
+============================================================================
+ include/ - the shared headers
+============================================================================
+
+Everything the modules agree on lives here, so every teammate includes
+the same definitions from the same place.
+
+  msg.h ............ the ONE canonical Message_t and the message types
+                     (MSG_NORMAL / MSG_SYSTEM / MSG_EMERGENCY), plus the
+                     creation API (MsgCreator_t, Msg_Create) and helpers
+                     (MsgType_Name, MsgType_Priority, Msg_FailClass).
+                     This is the file every module includes; no second
+                     message definition is allowed anywhere (team
+                     agreement #1).
+
+  config.h ......... the single source of truth for every tunable
+                     constant: payload size (128), queue capacity (16),
+                     XOR key, retry constants (3 retries, 10/20/40 ms
+                     backoff), receiver processing delay, log capacity.
+                     Change a value here, not in the sources.
+
+  FreeRTOSConfig.h . configuration of the FreeRTOS kernel for this
+                     project (heap size, tick rate 1 ms, priorities).
+                     Used by the kernel, not by our modules.
