@@ -51,10 +51,11 @@ typedef struct
     uint32_t failPercent;      /* receiver failure injection rate          */
     const char *logPath;       /* NULL = stdout                            */
     int json;
+    int baseline;              /* 1 = one shared FIFO (measurement only)   */
 } RunCfg_t;
 
 static RunCfg_t s_cfg = {
-    100u, 10u, 2u, 100u, RECEIVER_FAIL_PERCENT_DEFAULT, NULL, 0
+    100u, 10u, 2u, 100u, RECEIVER_FAIL_PERCENT_DEFAULT, NULL, 0, 0
 };
 
 /* ---- Shared state -------------------------------------------------------- */
@@ -70,6 +71,7 @@ typedef struct
     LogEvent_t ev;
     char typeCode;
     uint32_t id;
+    uint32_t queued;   /* total messages queued at the time of the event */
 } CapEv_t;
 
 static CapEv_t *s_cap;
@@ -86,6 +88,7 @@ static void prvCapture(const LogEntry_t *e)
         s_cap[s_capCount].ev = e->ev;
         s_cap[s_capCount].typeCode = e->typeCode;
         s_cap[s_capCount].id = e->id;
+        s_cap[s_capCount].queued = (uint32_t)(e->qE + e->qS + e->qN);
         s_capCount++;
     }
 }
@@ -146,6 +149,7 @@ static void prvMonitorTask(void *arg)
     uint32_t i;
     uint32_t expected, delivered, failedIds, retried, badChecksum;
     uint32_t emSentTick = 0u, emDelTick = 0u, skipped = 0u;
+    uint32_t emAhead = 0u;   /* messages already queued when the alarm was sent */
     uint32_t maxWait[MSG_TYPE_COUNT] = { 0u, 0u, 0u };
     static uint32_t sentTick[MAX_TRACKED_IDS];
     char detail[160];
@@ -189,7 +193,10 @@ static void prvMonitorTask(void *arg)
                 t->sent++;
                 sentTick[e->id] = e->tick;
                 if (e->typeCode == 'E')
+                {
                     emSentTick = e->tick;
+                    emAhead = e->queued;  /* logged just before the send */
+                }
                 break;
 
             case EV_DELIVERED:
@@ -249,6 +256,9 @@ static void prvMonitorTask(void *arg)
 
     /* ---------------- Summary ---------------- */
     printf("\n=== PriorityLink run summary ===\n");
+    printf("Queue mode: %s\n", s_cfg.baseline
+               ? "BASELINE - one shared FIFO (no priority lanes)"
+               : "PRIORITY LANES - one queue per type, Emergency > System > Normal");
     printf("Scenario: %lu Normal flood (+%lu ms each), %lu System, "
            "1 Emergency at t=%lums, failure injection %lu%%\n",
            (unsigned long)s_cfg.floodCount, (unsigned long)s_cfg.floodIntervalMs,
@@ -268,7 +278,17 @@ static void prvMonitorTask(void *arg)
                (unsigned long)EMERGENCY_ID, (unsigned long)emSentTick,
                (unsigned long)emDelTick,
                (unsigned long)(emDelTick - emSentTick), (unsigned long)skipped);
+        printf("Messages already queued when the Emergency was sent: %lu\n",
+               (unsigned long)emAhead);
     }
+    /* One machine-readable line for `make compare` and the visualizer. */
+    printf("RESULT mode=%s emergency_delay_ms=%ld queued_ahead=%lu overtook=%lu "
+           "max_wait_normal_ms=%lu max_wait_system_ms=%lu delivered=%lu failed=%lu\n",
+           s_cfg.baseline ? "baseline" : "priority",
+           (emSentTick != 0u && emDelTick != 0u) ? (long)(emDelTick - emSentTick) : -1L,
+           (unsigned long)emAhead, (unsigned long)skipped,
+           (unsigned long)maxWait[MSG_NORMAL], (unsigned long)maxWait[MSG_SYSTEM],
+           (unsigned long)delivered, (unsigned long)failedIds);
     printf("Max end-to-end wait: Normal %lums, System %lums, Emergency %lums\n",
            (unsigned long)maxWait[MSG_NORMAL], (unsigned long)maxWait[MSG_SYSTEM],
            (emDelTick != 0u && emSentTick != 0u)
@@ -329,7 +349,19 @@ static void prvMonitorTask(void *arg)
                  precedenceOk, NULL);
     }
 
-    if (delivered == 0u)
+    if (s_cfg.baseline)
+    {
+        /* A FIFO cannot let the alarm jump the line: that is exactly what
+         * this mode exists to show, so it is reported, not failed. */
+        (void)snprintf(detail, sizeof(detail),
+                       "not applicable in baseline mode: the alarm waited %lums "
+                       "behind %lu queued messages",
+                       (emSentTick != 0u && emDelTick != 0u)
+                           ? (unsigned long)(emDelTick - emSentTick) : 0ul,
+                       (unsigned long)emAhead);
+        prvCheck("Emergency jumped the Normal line", 1, detail);
+    }
+    else if (delivered == 0u)
     {
         prvCheck("Emergency jumped the Normal line", 1,
                  "not applicable: no message could be delivered "
@@ -389,8 +421,10 @@ static void prvCommandTask(void *arg)
 static void prvUsage(const char *prog)
 {
     printf("Usage: %s [--flood N] [--flood-interval-ms MS] [--system N] "
-           "[--emergency-delay-ms MS] [--fail-percent P] [--json] "
-           "[--log FILE]\n", prog);
+           "[--emergency-delay-ms MS] [--fail-percent P] [--baseline] "
+           "[--json] [--log FILE]\n", prog);
+    printf("  --baseline  one shared FIFO instead of priority lanes "
+           "(to measure the difference)\n");
 }
 
 int main(int argc, char **argv)
@@ -411,6 +445,8 @@ int main(int argc, char **argv)
             s_cfg.emergencyDelayMs = (uint32_t)atoi(argv[++a]);
         else if (strcmp(argv[a], "--fail-percent") == 0 && a + 1 < argc)
             s_cfg.failPercent = (uint32_t)atoi(argv[++a]);
+        else if (strcmp(argv[a], "--baseline") == 0)
+            s_cfg.baseline = 1;
         else if (strcmp(argv[a], "--json") == 0)
             s_cfg.json = 1;
         else if (strcmp(argv[a], "--log") == 0 && a + 1 < argc)
@@ -453,6 +489,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "kernel object creation failed\n");
         return 1;
     }
+    Queues_SetBaseline(&s_queues, s_cfg.baseline ? pdTRUE : pdFALSE);
     Log_SetJson(s_cfg.json);
     Log_SetCapture(prvCapture);
 
