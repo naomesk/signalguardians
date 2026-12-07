@@ -39,7 +39,7 @@ APP     := $(BUILD)/prioritylink
 SECTEST := $(BUILD)/test_security
 QTEST   := $(BUILD)/test_queue
 
-.PHONY: all test check demo compare clean
+.PHONY: all test check demo compare viz clean
 
 all: $(APP) $(SECTEST) $(QTEST)
 
@@ -82,6 +82,10 @@ check: $(APP) $(SECTEST) $(QTEST)
 compare: $(APP)
 	@./$(APP) --fail-percent 0 --baseline --log $(BUILD)/run_baseline.log | grep '^RESULT'
 	@./$(APP) --fail-percent 0 --log $(BUILD)/run_priority.log | grep '^RESULT'
+
+# M9 visualizer (needs: pip install -r visualizer/requirements.txt)
+viz: $(APP)
+	streamlit run visualizer/app.py
 
 demo: $(APP)
 	./$(APP) --json --log $(BUILD)/run.jsonl
