@@ -17,7 +17,7 @@ module from the other branches.
 | M6 Retry | Yadav Roshan Kumar | Slot table, 10/20/40 ms backoff, Emergency retried at once; retry test and log counter (`main`) | `src/retry.c/h`, `test/test_retry.c`, `tools/count_events.py` |
 | M7 Logger | team (based on the logger stub on `main`) | Event codes and log-line format | `src/logger.c/h` |
 | M8 Integration | team | Demo scenario, monitor, acceptance checks, build system, `--baseline` / `make compare` | `src/main.c`, `Makefile`, `CMakeLists.txt` |
-| M9 Visualizer | team | Streamlit page over the JSON log, baseline comparison | `visualizer/` |
+| M9 Visualizer | team | Streamlit live demo site (live queues, Send Emergency via `--trigger-file`, baseline comparison, recorded backup) and analysis page | `visualizer/` |
 
 Each integrated file notes its origin in a short header comment. Where a
 colleague's code had to be touched to fit the shared interfaces, the

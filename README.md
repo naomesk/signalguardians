@@ -174,7 +174,12 @@ The application is configurable:
 ./build/prioritylink [--flood N] [--flood-interval-ms MS] [--system N]
                      [--emergency-delay-ms MS] [--fail-percent P]
                      [--baseline] [--json] [--log FILE]
+                     [--trigger-file FILE]
 ```
+
+`--trigger-file FILE` (live demo) makes the command task wait for FILE to
+appear and send the Emergency at that moment; if it never appears, the
+alarm goes out 200 ms after the flood so the run always completes.
 
 `--baseline` replaces the three priority lanes with one shared FIFO of
 the same total capacity (48 messages). It exists only to measure what the
@@ -212,13 +217,17 @@ The Emergency delay with priority lanes is bounded by the message the
 receiver is already processing (5 ms of simulated work): FreeRTOS
 preempts tasks, but one message's processing is not interrupted.
 
-## Visualizer (M9)
+## Visualizer (M9): live demo site
 
-`make viz` opens a Streamlit page that runs `build/prioritylink` with the
-chosen scenario (or loads a saved `run.jsonl`) and shows the backlog per
-lane, a replay, each message's life from SENT to DELIVERED / FAILED, the
-retries, the payload before and after XOR, and the baseline comparison.
-See `visualizer/README.md`.
+`make viz` (after `pip install -r visualizer/requirements.txt`) opens a
+Streamlit site. The **Live demo** page starts `build/prioritylink`, draws
+the three queues filling up under a Normal flood while it runs, and has a
+**Send Emergency** button for the audience: the program polls a trigger
+file (`--trigger-file`) and sends the alarm at that moment, and the page
+shows its delay and how many messages it overtook. Run it once more with
+**Baseline: one shared FIFO** for the side-by-side result. A recorded run
+can be replayed as a backup, and the **Analysis** page charts a whole
+run. See `visualizer/README.md`.
 
 ## Proof that it works
 

@@ -260,7 +260,7 @@ footer a { color: #fff; }
       <div class="meter"><div class="mlabel"><span>Core flow: queues, senders, receiver</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
       <div class="meter"><div class="mlabel"><span>Retry and logging</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
       <div class="meter"><div class="mlabel"><span>Encryption and testing</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
-      <div class="meter"><div class="mlabel"><span>Visualizer (demo)</span><b>first version</b></div><div class="mbar"><i style="width:60%"></i></div></div>
+      <div class="meter"><div class="mlabel"><span>Live demo site</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
       <p class="note">Proof: <code>make check</code> runs 3 unit-test programs and 3 integration scenarios and exits 0 only if every check passes.</p>
     </div>
     <h3 style="margin:32px 0 12px">Status by week</h3>
@@ -298,7 +298,7 @@ footer a { color: #fff; }
         <tr><td>M6 Retry</td><td>Resends failed messages with backoff; logs a failure after the last retry</td><td>Yadav Roshan Kumar</td></tr>
         <tr><td>M7 Logger</td><td>Timestamped event log (text and JSON) with queue lengths and stack marks</td><td>Mureithi Alvin Kinyua</td></tr>
         <tr><td>M8 Application</td><td>Creates all tasks and runs the integration</td><td>Woudneh Naomi Eskinder</td></tr>
-        <tr><td>M9 Visualizer</td><td>Streamlit page that runs the build and plots its JSON log; runs outside FreeRTOS</td><td>Team (first version on main)</td></tr>
+        <tr><td>M9 Visualizer</td><td>Streamlit live demo site: runs the build, shows its queues live, Send Emergency button; runs outside FreeRTOS</td><td>Team</td></tr>
       </table>
     </div>
     <h3 style="margin:32px 0 12px">Key decisions</h3>
@@ -370,11 +370,11 @@ footer a { color: #fff; }
     <h2>Demo</h2>
     <p class="sub">Our final demo is a live flood test on the FreeRTOS simulator. Below is the plan, then a small illustration of the idea (not the FreeRTOS run) that you can try now.</p>
     <div class="grid g3" style="margin-bottom:28px">
-      <div class="card"><h3>1. Flood</h3><p>Press Start flood: 100 Normal messages pile up in the Normal queue lane.</p></div>
+      <div class="card"><h3>1. Flood</h3><p>Press Start flood: 1000 Normal messages, one every 4 ms, fill the Normal queue faster than the receiver can empty it.</p></div>
       <div class="card"><h3>2. Audience trigger</h3><p>A volunteer presses Send Emergency. The Emergency message jumps the Normal lane, and the page shows its delay in ms and how many Normal messages it skipped.</p></div>
       <div class="card"><h3>3. Real data only</h3><p>The program writes one JSON line per event and the visualizer plots them. Delays come from the FreeRTOS tick timestamps. A recorded run can be loaded as a backup.</p></div>
     </div>
-    <p class="note" style="margin:0 0 24px">Status: the JSON log and a first visualizer (<code>make viz</code>) are on main. The visualizer runs the real build and replays it; streaming during the run is still to do. Full plan in the Demo Plan page.</p>
+    <p class="note" style="margin:0 0 24px">Status: ready. <code>make viz</code> opens the live demo site: the queues update while the FreeRTOS program runs, and the Send Emergency button fires the alarm mid-flood. A recorded run is included as a backup.</p>
     <h3 style="margin:0 0 12px">Try the idea</h3>
     <div class="controls">
       <button type="button" id="addN">Add 10 Normal</button>
@@ -472,7 +472,7 @@ ALL CHECKS PASSED (0 check(s) failed)</code></pre>
     <h3 style="margin:32px 0 12px">Live visualizer</h3>
 <pre><code>pip install -r visualizer/requirements.txt
 make viz        # or: streamlit run visualizer/app.py</code></pre>
-    <p>A browser page opens. Choose the load, when the Emergency is sent and the failure rate, then press Run: the page runs the FreeRTOS program and shows the queue backlog, a replay, every message from sent to delivered or failed, the retries, and the comparison with one shared FIFO. A saved <code>run.jsonl</code> (from <code>make demo</code>) can be loaded instead.</p>
+    <p>A browser page opens on the <b>Live demo</b>. Press <b>Start flood</b>: the FreeRTOS program starts and the page shows its three queues filling up, the message being processed and the latest events, four times a second. Press <b>Send Emergency</b> at any moment: the program sends the alarm and the page shows how long it took and how many messages it overtook. Switch on <b>Baseline: one shared FIFO</b> and run again to compare. <b>Replay the recorded run</b> plays a saved run if the program cannot run, and the <b>Analysis</b> page charts a whole run.</p>
 
     <h3 style="margin:32px 0 12px">If something goes wrong</h3>
     <ul>
@@ -558,7 +558,7 @@ make viz        # or: streamlit run visualizer/app.py</code></pre>
         <tr><td>Week 11</td><td>11/10</td><td>Proposal presentation; set up GitHub, Notion, simulator; finish design</td><td>Proposal done; setup finishing</td></tr>
         <tr><td>Week 12</td><td>11/17</td><td>Create tasks and queues; message types and priorities; first working flow</td><td>In progress</td></tr>
         <tr><td>Week 13</td><td>11/24</td><td>Progress presentation; retry and backoff; logger task</td><td>Presentation done; rest in progress</td></tr>
-        <tr><td>Week 14</td><td>12/1</td><td>XOR encryption; integration and tests; delay and backlog experiments; demo build (JSON log, visualizer)</td><td>Done; visualizer streaming in progress</td></tr>
+        <tr><td>Week 14</td><td>12/1</td><td>XOR encryption; integration and tests; delay and backlog experiments; demo build (JSON log, visualizer)</td><td>Done</td></tr>
         <tr><td>Week 15</td><td>12/8</td><td>Record backup run, rehearse demo twice, final tests and demo; completion presentation; GitHub and Notion check</td><td>Upcoming</td></tr>
       </table>
     </div>

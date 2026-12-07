@@ -1,0 +1,20 @@
+PriorityLink - FreeRTOS POSIX port, tick = 1 ms
+
+=== PriorityLink run summary ===
+Queue mode: PRIORITY LANES - one queue per type, Emergency > System > Normal
+Scenario: 1000 Normal flood (+4 ms each), 10 System, 1 Emergency at t=2500ms, failure injection 20%
+Sent: 1011  Delivered: 809  Failed after 3 retries: 202  Retry events: 606  Checksum errors: 0  Log dropped: 0
+Emergency id=777: sent t=2500ms, delivered t=2506ms (delivery delay 6ms) - overtook 8 queued Normal messages
+Messages already queued when the Emergency was sent: 16
+RESULT mode=priority emergency_delay_ms=6 queued_ahead=16 overtook=8 max_wait_normal_ms=121 max_wait_system_ms=10 delivered=809 failed=202
+Max end-to-end wait: Normal 121ms, System 10ms, Emergency 6ms
+
+=== Acceptance checks ===
+  [PASS] No message lost or duplicated - 809 delivered + 202 failed = 1011, expected 1011
+  [PASS] Failure injection behaved as configured - injection 20% -> 202 permanent failures expected, 202 observed
+  [PASS] Retry count = 3 per failed message - 606 RETRIED events for 202 permanently failed messages (3 each)
+  [PASS] No checksum corruption in transit - 0 events
+  [PASS] Emergency delivered before every Normal sent after it
+  [PASS] Emergency jumped the Normal line - delivery delay 6ms, overtook 8 already-queued Normal messages
+
+ALL CHECKS PASSED (0 check(s) failed)

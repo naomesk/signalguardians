@@ -52,10 +52,11 @@ typedef struct
     const char *logPath;       /* NULL = stdout                            */
     int json;
     int baseline;              /* 1 = one shared FIFO (measurement only)   */
+    const char *triggerFile;   /* live demo: send the alarm when it appears */
 } RunCfg_t;
 
 static RunCfg_t s_cfg = {
-    100u, 10u, 2u, 100u, RECEIVER_FAIL_PERCENT_DEFAULT, NULL, 0, 0
+    100u, 10u, 2u, 100u, RECEIVER_FAIL_PERCENT_DEFAULT, NULL, 0, 0, NULL
 };
 
 /* ---- Shared state -------------------------------------------------------- */
@@ -260,10 +261,12 @@ static void prvMonitorTask(void *arg)
                ? "BASELINE - one shared FIFO (no priority lanes)"
                : "PRIORITY LANES - one queue per type, Emergency > System > Normal");
     printf("Scenario: %lu Normal flood (+%lu ms each), %lu System, "
-           "1 Emergency at t=%lums, failure injection %lu%%\n",
+           "1 Emergency %s%lums, failure injection %lu%%\n",
            (unsigned long)s_cfg.floodCount, (unsigned long)s_cfg.floodIntervalMs,
            (unsigned long)s_cfg.systemCount,
-           (unsigned long)s_cfg.emergencyDelayMs,
+           (s_cfg.triggerFile != NULL) ? "on trigger, sent at t=" : "at t=",
+           (unsigned long)((s_cfg.triggerFile != NULL) ? emSentTick
+                                                       : s_cfg.emergencyDelayMs),
            (unsigned long)s_cfg.failPercent);
     printf("Sent: %lu  Delivered: %lu  Failed after %u retries: %lu  "
            "Retry events: %lu  Checksum errors: %lu  Log dropped: %lu\n",
@@ -361,6 +364,11 @@ static void prvMonitorTask(void *arg)
                        (unsigned long)emAhead);
         prvCheck("Emergency jumped the Normal line", 1, detail);
     }
+    else if (emAhead == 0u)
+    {
+        prvCheck("Emergency jumped the Normal line", 1,
+                 "not applicable: nothing was queued when the alarm was sent");
+    }
     else if (delivered == 0u)
     {
         prvCheck("Emergency jumped the Normal line", 1,
@@ -405,11 +413,43 @@ static void prvEndRun(int code)
 
 /* ---- Demo command task: injects the Emergency alarm mid-flood ---------- */
 
+/* Live demo (--trigger-file): poll every 10 ms for the file the viewer
+ * creates when someone presses "Send Emergency". If nobody presses it,
+ * the alarm goes out on its own 200 ms after the flood ends, so the run
+ * always completes and the acceptance checks still run. */
+static void prvWaitForTrigger(void)
+{
+    TickType_t deadline = xTaskGetTickCount() +
+        pdMS_TO_TICKS(s_cfg.floodCount * s_cfg.floodIntervalMs + 200u);
+
+    for (;;)
+    {
+        FILE *f = fopen(s_cfg.triggerFile, "r");
+
+        if (f != NULL)
+        {
+            fclose(f);
+            (void)remove(s_cfg.triggerFile);
+            printf("Emergency triggered from %s\n", s_cfg.triggerFile);
+            return;
+        }
+        if ((int32_t)(xTaskGetTickCount() - deadline) >= 0)
+        {
+            printf("No trigger received: Emergency sent automatically\n");
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
 static void prvCommandTask(void *arg)
 {
     (void)arg;
 
-    vTaskDelay(pdMS_TO_TICKS(s_cfg.emergencyDelayMs));
+    if (s_cfg.triggerFile != NULL)
+        prvWaitForTrigger();
+    else
+        vTaskDelay(pdMS_TO_TICKS(s_cfg.emergencyDelayMs));
     Log_Cmd(xTaskGetTickCount());
     Sender_SendOne(&s_queues, EMERGENCY_ID, MSG_EMERGENCY,
                    "EMERGENCY: reactor overtemperature - abort docking");
@@ -422,7 +462,9 @@ static void prvUsage(const char *prog)
 {
     printf("Usage: %s [--flood N] [--flood-interval-ms MS] [--system N] "
            "[--emergency-delay-ms MS] [--fail-percent P] [--baseline] "
-           "[--json] [--log FILE]\n", prog);
+           "[--json] [--log FILE] [--trigger-file FILE]\n", prog);
+    printf("  --trigger-file FILE  live demo: send the Emergency when FILE "
+           "appears (else after the flood)\n");
     printf("  --baseline  one shared FIFO instead of priority lanes "
            "(to measure the difference)\n");
 }
@@ -445,6 +487,8 @@ int main(int argc, char **argv)
             s_cfg.emergencyDelayMs = (uint32_t)atoi(argv[++a]);
         else if (strcmp(argv[a], "--fail-percent") == 0 && a + 1 < argc)
             s_cfg.failPercent = (uint32_t)atoi(argv[++a]);
+        else if (strcmp(argv[a], "--trigger-file") == 0 && a + 1 < argc)
+            s_cfg.triggerFile = argv[++a];
         else if (strcmp(argv[a], "--baseline") == 0)
             s_cfg.baseline = 1;
         else if (strcmp(argv[a], "--json") == 0)

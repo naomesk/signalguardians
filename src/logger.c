@@ -199,7 +199,15 @@ static void prvLoggerTask(void *arg)
             if (s_log.capture != NULL)
                 s_log.capture(&e);
         }
-        else if (s_log.stopRequested == pdTRUE)
+        else if (s_log.stopRequested != pdTRUE)
+        {
+            /* Idle for 20 ms: push buffered lines out, so a live viewer
+             * tailing the log file sees events while the run goes on.
+             * Done only when idle, never per line, so it costs nothing
+             * under load. */
+            fflush(s_log.out);
+        }
+        else
         {
             /* Drain everything still queued, then exit. */
             while (xQueueReceive(s_log.xQueue, &e, 0) == pdPASS)
