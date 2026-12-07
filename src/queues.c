@@ -6,10 +6,13 @@
  * highest-priority non-empty lane, picked from a snapshot of the three
  * depths taken inside a critical section.
  * Every send also wakes the receiver with a direct task notification;
- * when all lanes are empty the receive blocks on the Normal lane, so
- * latency stays bounded. A queue set is deliberately not used:
+ * when all lanes are empty the receiver sleeps on that notification, so
+ * a message on ANY lane wakes it at once. A queue set is deliberately not used:
  * xQueueSelectFromSet() returns *a* ready member, not the
  * highest-priority one.
+ *
+ * Baseline mode (Queues_SetBaseline): one shared FIFO for all types, used
+ * only to measure what the priority lanes buy us (`make compare`).
  * ========================================================================== */
 #include "queues.h"
 
@@ -52,8 +55,29 @@ BaseType_t Queues_Create(MsgQueues_t *q)
             return pdFAIL;
         }
     }
+    q->fifo = xQueueCreate(QUEUE_LANE_CAPACITY * MSG_TYPE_COUNT, sizeof(Message_t));
+    if (q->fifo == NULL)
+    {
+        for (t = 0; t < MSG_TYPE_COUNT; t++)
+            vQueueDelete(q->lane[t]);
+        memset(q, 0, sizeof(*q));
+        return pdFAIL;
+    }
+    q->baseline = pdFALSE;
     q->notifier = NULL;
     return pdPASS;
+}
+
+void Queues_SetBaseline(MsgQueues_t *q, BaseType_t on)
+{
+    if (q != NULL)
+        q->baseline = on ? pdTRUE : pdFALSE;
+}
+
+/* The queue a message of this type goes into. */
+static QueueHandle_t prvLaneFor(const MsgQueues_t *q, MsgType_t type)
+{
+    return q->baseline ? q->fifo : q->lane[type];
 }
 
 void Queues_SetNotifier(MsgQueues_t *q, TaskHandle_t notifier)
@@ -69,7 +93,7 @@ BaseType_t Queues_Send(const MsgQueues_t *q, const Message_t *msg, TickType_t ti
     if (q == NULL || msg == NULL || msg->type >= MSG_TYPE_COUNT)
         return pdFAIL;
 
-    ok = xQueueSend(q->lane[msg->type], msg, timeout);
+    ok = xQueueSend(prvLaneFor(q, msg->type), msg, timeout);
 
     /* Notify AFTER the item is visible in the queue. The receiver drains
      * every queue in priority order each time it is woken, so a missed
@@ -82,8 +106,17 @@ BaseType_t Queues_Send(const MsgQueues_t *q, const Message_t *msg, TickType_t ti
 
 BaseType_t Queues_ReceiveHighest(const MsgQueues_t *q, Message_t *out, TickType_t timeout)
 {
+    TimeOut_t start;
+    TickType_t left = timeout;
+
     if (q == NULL || out == NULL)
         return pdFAIL;
+
+    /* Baseline: plain FIFO, arrival order only. */
+    if (q->baseline)
+        return xQueueReceive(q->fifo, out, timeout);
+
+    vTaskSetTimeOutState(&start);
 
     for (;;)
     {
@@ -110,14 +143,19 @@ BaseType_t Queues_ReceiveHighest(const MsgQueues_t *q, Message_t *out, TickType_
         if (ok == pdPASS)
             return pdPASS;
 
-        /* Everything empty: block on the lowest-priority queue. If a
-         * higher-priority message arrives meanwhile, we wake at the next
-         * timeout at the latest and pick it up first (bounded latency). */
-        if (xQueueReceive(q->lane[MSG_NORMAL], out, timeout) == pdPASS)
-            return pdPASS;
-
-        if (timeout == 0)
+        /* Everything empty: wait for the next send, on ANY lane, or the
+         * timeout. Blocking on one lane (e.g. Normal) would leave an
+         * Emergency sent meanwhile waiting until the timeout expires
+         * (found by test_queue: 480 ms instead of 0). Every send notifies
+         * q->notifier, so the registered receiver sleeps on its task
+         * notification; any other caller re-checks once per tick. */
+        if (timeout == 0 || xTaskCheckForTimeOut(&start, &left) != pdFALSE)
             return pdFAIL;
+
+        if (q->notifier != NULL && q->notifier == xTaskGetCurrentTaskHandle())
+            (void)ulTaskNotifyTake(pdTRUE, left);
+        else
+            vTaskDelay(1);
     }
 }
 
@@ -125,6 +163,8 @@ UBaseType_t Queues_Depth(const MsgQueues_t *q, MsgType_t type)
 {
     if (q == NULL || type >= MSG_TYPE_COUNT)
         return 0u;
+    if (q->baseline)
+        return (type == MSG_NORMAL) ? uxQueueMessagesWaiting(q->fifo) : 0u;
     return uxQueueMessagesWaiting(q->lane[type]);
 }
 
@@ -132,7 +172,11 @@ void Queues_GetDepths(const MsgQueues_t *q, UBaseType_t *qE, UBaseType_t *qS, UB
 {
     UBaseType_t e = 0u, s = 0u, n = 0u;
 
-    if (q != NULL)
+    if (q != NULL && q->baseline)
+    {
+        n = uxQueueMessagesWaiting(q->fifo);
+    }
+    else if (q != NULL)
     {
         e = uxQueueMessagesWaiting(q->lane[MSG_EMERGENCY]);
         s = uxQueueMessagesWaiting(q->lane[MSG_SYSTEM]);

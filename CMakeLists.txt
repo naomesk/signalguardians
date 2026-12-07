@@ -89,10 +89,25 @@ if(NOT MSVC)
     endif()
 endif()
 
+# ---- Queue unit test (M2): queue module alone on the real kernel ---------
+add_executable(test_queue test/test_queue.c src/queues.c src/hooks.c ${KERNEL_SRC})
+target_include_directories(test_queue PRIVATE ${INCLUDES})
+if(MSVC)
+    target_compile_definitions(test_queue PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(test_queue PRIVATE winmm ws2_32)
+else()
+    target_compile_options(test_queue PRIVATE -Wall -Wextra -pedantic -O2 -g -pthread)
+    if(NOT WIN32)
+        target_compile_definitions(test_queue PRIVATE _POSIX_C_SOURCE=200809L)
+        target_link_libraries(test_queue PRIVATE pthread)
+    endif()
+endif()
+
 # ---- Test suite (ctest) ---------------------------------------------------
 enable_testing()
 
 add_test(NAME unit_security COMMAND test_security)
+add_test(NAME unit_queue COMMAND test_queue)
 add_test(NAME integration_default
          COMMAND prioritylink --flood-interval-ms 1 --log ${CMAKE_CURRENT_BINARY_DIR}/run_default.log)
 add_test(NAME integration_clean
@@ -101,6 +116,7 @@ add_test(NAME integration_allfail
          COMMAND prioritylink --fail-percent 100 --flood 12 --system 3 --log ${CMAKE_CURRENT_BINARY_DIR}/run_allfail.log)
 
 set_tests_properties(unit_security        PROPERTIES TIMEOUT 60)
+set_tests_properties(unit_queue           PROPERTIES TIMEOUT 60)
 set_tests_properties(integration_default  PROPERTIES TIMEOUT 120)
 set_tests_properties(integration_clean    PROPERTIES TIMEOUT 120)
 set_tests_properties(integration_allfail  PROPERTIES TIMEOUT 120)

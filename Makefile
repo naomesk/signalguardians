@@ -3,6 +3,7 @@
 # Builds:
 #   - build/prioritylink : the full FreeRTOS application (POSIX port)
 #   - build/test_security: PC unit test for the security module (no RTOS)
+#   - build/test_queue   : M2 queue unit test on the FreeRTOS kernel
 # ==========================================================================
 
 FREERTOS  := freertos-kernel
@@ -36,10 +37,11 @@ APP_SRC := \
 BUILD := build
 APP     := $(BUILD)/prioritylink
 SECTEST := $(BUILD)/test_security
+QTEST   := $(BUILD)/test_queue
 
-.PHONY: all test check demo clean
+.PHONY: all test check demo compare clean
 
-all: $(APP) $(SECTEST)
+all: $(APP) $(SECTEST) $(QTEST)
 
 $(APP): $(APP_SRC) $(KERNEL_SRC) | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(APP_SRC) $(KERNEL_SRC) $(LDFLAGS)
@@ -48,16 +50,22 @@ $(APP): $(APP_SRC) $(KERNEL_SRC) | $(BUILD)
 $(SECTEST): test/test_security.c src/security.c src/msg.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test/test_security.c src/security.c src/msg.c
 
+# M2 unit test: queue module alone on the real kernel.
+$(QTEST): test/test_queue.c src/queues.c src/hooks.c $(KERNEL_SRC) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ test/test_queue.c src/queues.c src/hooks.c $(KERNEL_SRC) $(LDFLAGS)
+
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: $(SECTEST)
+test: $(SECTEST) $(QTEST)
 	./$(SECTEST)
+	./$(QTEST)
 
 # Full proof: unit tests + the three integration scenarios.
 # Each scenario exits non-zero unless every acceptance check passed.
-check: $(APP) $(SECTEST)
+check: $(APP) $(SECTEST) $(QTEST)
 	./$(SECTEST)
+	./$(QTEST)
 	@echo
 	@echo "=== Integration: default scenario (20% injected failures) ==="
 	./$(APP) --log $(BUILD)/run_default.log
@@ -68,6 +76,12 @@ check: $(APP) $(SECTEST)
 	@echo "=== Integration: every delivery fails (full retry/backoff path) ==="
 	@echo "(16 messages = retry table capacity: every failure retried 3 times)"
 	./$(APP) --fail-percent 100 --flood 12 --system 3 --log $(BUILD)/run_allfail.log
+
+# FreeRTOS optimization measured: same scenario, no failure injection,
+# one shared FIFO (baseline) vs one queue per priority (PriorityLink).
+compare: $(APP)
+	@./$(APP) --fail-percent 0 --baseline --log $(BUILD)/run_baseline.log | grep '^RESULT'
+	@./$(APP) --fail-percent 0 --log $(BUILD)/run_priority.log | grep '^RESULT'
 
 demo: $(APP)
 	./$(APP) --json --log $(BUILD)/run.jsonl
