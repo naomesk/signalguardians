@@ -1,0 +1,66 @@
+============================================================================
+ src/ - the application sources
+============================================================================
+
+One module per file pair (.h = interface, .c = implementation), following
+the team's module split. The module number and owner are in each header
+comment.
+
+  msg.c / msg.h ............ M1 (Le Huu Duy) - the ONE canonical
+                             Message_t (id, type, length, payload,
+                             retries, timestamp, checksum), message
+                             creation and priority mapping. No OS calls:
+                             also builds in the PC unit test.
+
+  queues.c / queues.h ...... M2 (Woudneh Naomi Eskinder) - the three
+                             priority queues (Emergency > System >
+                             Normal). The only place where message
+                             ordering is decided: the receiver always
+                             dequeues the highest-priority non-empty lane.
+
+  security.c / security.h .. M3 (Denis Mathis Ghislain) - payload
+                             protection: XOR demo cipher (internal), CRC-32
+                             integrity, and the only security entry points
+                             used by the rest of the team: Sec_Seal() and
+                             Sec_Open().
+
+  senders.c / senders.h .... M4 (Harneet Kaur) - the sender tasks: a flood
+                             of Normal telemetry, a trickle of System
+                             health messages, plus Sender_SendOne() used by
+                             the demo command task to inject the Emergency
+                             alarm mid-flood.
+
+  receiver.c / receiver.h .. M5 (Harneet Kaur) - the receiver task: takes
+                             the highest-priority message, verifies the
+                             checksum (never decrypts untrusted data),
+                             decrypts, simulates work, and either delivers
+                             or reports the failure to the retry task.
+                             Deterministic failure injection lives here.
+
+  retry.c / retry.h ........ M6 (Yadav Roshan Kumar) - the retry task and
+                             backoff: a slot table holds messages waiting
+                             to be re-sent, backoff doubles 10/20/40 ms,
+                             Emergency is re-sent at once, FAILED after 3
+                             attempts. Re-sends are re-sealed first.
+
+  logger.c / logger.h ...... M7 (team, from the logger stub) - the logger
+                             task: every task reports events through a
+                             FreeRTOS log queue; one low-priority task
+                             writes them as timestamped text lines or JSON
+                             objects (with the payload hex when JSON output
+                             is on). Non-blocking: never stalls a sender.
+
+  main.c ................... M8 (team) - integration: parses the scenario
+                             options, creates the queues and tasks, runs
+                             the demo scenario (Normal flood + System
+                             trickle + Emergency alarm), then a monitor
+                             task verifies the acceptance rules and prints
+                             the summary. The process exit code is 0 only
+                             if every check passed.
+
+  hooks.c .................. small platform glue used by the kernel port.
+
+Data flow:
+  senders --Sec_Seal--> queues --> receiver --Sec_Open--> ground station
+                                        '--failure--> retry task --> queues
+  every step is logged through the logger task.

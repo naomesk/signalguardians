@@ -110,6 +110,13 @@ tr:last-child td { border-bottom: 0; }
 .openlink { display: inline-block; margin-top: 8px; font-weight: 700; }
 .openlink[hidden] { display: none; }
 
+/* Code and guide */
+pre { background: #1b2233; color: #e7ecf8; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: .88rem; line-height: 1.5; margin: 10px 0; }
+code { background: #eef1f8; padding: 1px 6px; border-radius: 5px; font-size: .9em; }
+pre code { background: none; padding: 0; }
+.steps { padding-left: 22px; }
+.steps li { margin: 8px 0; }
+
 /* Footer */
 footer { background: var(--navy-dark); color: #cdd8f3; padding: 36px 0; font-size: .95rem; }
 footer a { color: #fff; }
@@ -126,7 +133,9 @@ footer a { color: #fff; }
       <a href="#how">How it works</a>
       <a href="#progress">Progress</a>
       <a href="#design">Design</a>
+      <a href="#optimization">FreeRTOS</a>
       <a href="#demo">Demo</a>
+      <a href="#run-it">Run it</a>
       <a href="#evaluation">Evaluation</a>
       <a href="#team">Team</a>
       <a href="#schedule">Schedule</a>
@@ -246,12 +255,13 @@ footer a { color: #fff; }
 <section id="progress" class="alt">
   <div class="wrap">
     <h2>Progress</h2>
-    <p class="sub">Status at Week 13 (24 November 2026). Nothing has been measured yet: the evaluation targets below are tested in Week 14.</p>
+    <p class="sub">Status on 7 December 2026: every module is integrated on <code>main</code>, builds on real FreeRTOS and passes its tests.</p>
     <div class="card">
-      <div class="meter"><div class="mlabel"><span>Core flow: queues, senders, receiver</span><b>60%</b></div><div class="mbar"><i style="width:60%"></i></div></div>
-      <div class="meter"><div class="mlabel"><span>Retry and logging</span><b>85%</b></div><div class="mbar"><i style="width:85%"></i></div></div>
-      <div class="meter"><div class="mlabel"><span>Encryption and testing</span><b>15%</b></div><div class="mbar"><i style="width:15%"></i></div></div>
-      <p class="note">Progress is tracked per module in the team task list. Encryption and testing are scheduled for Week 14.</p>
+      <div class="meter"><div class="mlabel"><span>Core flow: queues, senders, receiver</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
+      <div class="meter"><div class="mlabel"><span>Retry and logging</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
+      <div class="meter"><div class="mlabel"><span>Encryption and testing</span><b>100%</b></div><div class="mbar"><i style="width:100%"></i></div></div>
+      <div class="meter"><div class="mlabel"><span>Visualizer (demo)</span><b>first version</b></div><div class="mbar"><i style="width:60%"></i></div></div>
+      <p class="note">Proof: <code>make check</code> runs 3 unit-test programs and 3 integration scenarios and exits 0 only if every check passes.</p>
     </div>
     <h3 style="margin:32px 0 12px">Status by week</h3>
     <div class="tablewrap">
@@ -260,7 +270,7 @@ footer a { color: #fff; }
         <tr><td>Week 11</td><td>Proposal deck and presentation</td><td>GitHub repo, Notion and simulator template</td></tr>
         <tr><td>Week 12</td><td>Message types; task priority rules</td><td>Final design pages; project skeleton; senders and receiver; retry policy; log format; first working flow</td></tr>
         <tr><td>Week 13</td><td>Progress presentation</td><td>Retry task; logger task; test plan</td></tr>
-        <tr><td>Week 14</td><td colspan="2">Upcoming: XOR encryption and checksum; integration; experiments; priority tuning</td></tr>
+        <tr><td>Week 14</td><td>XOR encryption and CRC-32 checksum; full integration on main; unit and integration tests; baseline vs PriorityLink measurement; first visualizer</td><td>Live demo rehearsal</td></tr>
         <tr><td>Week 15</td><td colspan="2">Upcoming: final tests; test report; completion presentation; GitHub and Notion check</td></tr>
       </table>
     </div>
@@ -276,7 +286,7 @@ footer a { color: #fff; }
 <section id="design">
   <div class="wrap">
     <h2>Final design</h2>
-    <p class="sub">The design pages are final (version 1.0, 24 November). Each module has one owner, one header file and one stub, so every module can be built and tested alone.</p>
+    <p class="sub">The design was fixed on 24 November (version 1.0) and settled in code by the team agreements (<code>TEAM_AGREEMENTS.txt</code>). Each module has one owner and one header, and is tested on its own.</p>
     <div class="tablewrap">
       <table>
         <tr><th>Module</th><th>What it does</th><th>Owner</th></tr>
@@ -288,14 +298,14 @@ footer a { color: #fff; }
         <tr><td>M6 Retry</td><td>Resends failed messages with backoff; logs a failure after the last retry</td><td>Yadav Roshan Kumar</td></tr>
         <tr><td>M7 Logger</td><td>Timestamped event log (text and JSON) with queue lengths and stack marks</td><td>Mureithi Alvin Kinyua</td></tr>
         <tr><td>M8 Application</td><td>Creates all tasks and runs the integration</td><td>Woudneh Naomi Eskinder</td></tr>
-        <tr><td>M9 Demo</td><td>Bridge program and viewer page for the live demo and replay; runs outside FreeRTOS</td><td>Le Huu Duy (proposed)</td></tr>
+        <tr><td>M9 Visualizer</td><td>Streamlit page that runs the build and plots its JSON log; runs outside FreeRTOS</td><td>Team (first version on main)</td></tr>
       </table>
     </div>
     <h3 style="margin:32px 0 12px">Key decisions</h3>
     <div class="grid g3">
-      <div class="card"><h3>Queues</h3><p>One queue per priority, 16 messages each, 32-byte payloads. Normal messages are delayed under overload, never dropped.</p></div>
+      <div class="card"><h3>Queues</h3><p>One queue per priority, 16 messages each, 128-byte payloads. Normal messages are delayed under overload, never dropped.</p></div>
       <div class="card"><h3>Retry</h3><p>Up to 3 retries, waiting 10, 20 and 40 ms. Emergency messages are retried immediately. A message that still fails is logged.</p></div>
-      <div class="card"><h3>Security and testing</h3><p>Encrypt, then checksum, at the sender; verify, then decrypt, at the receiver. Failures are simulated with a random drop at the receiver.</p></div>
+      <div class="card"><h3>Security and testing</h3><p>Encrypt, then CRC-32 checksum, at the sender; verify, then decrypt, at the receiver. Failures are injected at the receiver, by message id, so runs are repeatable.</p></div>
     </div>
     <h3 style="margin:32px 0 12px">Task priorities</h3>
     <div class="tablewrap">
@@ -322,16 +332,49 @@ footer a { color: #fff; }
   </div>
 </section>
 
-<section id="demo" class="alt">
+<section id="optimization" class="alt">
+  <div class="wrap">
+    <h2>Optimizing FreeRTOS for this scenario</h2>
+    <p class="sub">PriorityLink is an operating-systems project. The goal is to configure and use FreeRTOS so that an Emergency message always has the shortest possible wait, then to measure the gain. Each choice below uses a FreeRTOS mechanism for one reason.</p>
+    <div class="tablewrap">
+      <table>
+        <tr><th>FreeRTOS mechanism</th><th>What we do</th><th>Why it helps</th></tr>
+        <tr><td>Fixed-priority preemptive scheduling</td><td>Receiver and Emergency sender at priority 5, System sender 4, Retry 3, Normal sender 2, Logger 1</td><td>An Emergency message preempts routine work at once; the logger can never delay delivery</td></tr>
+        <tr><td>One queue per priority</td><td>Three queues of 16 messages; the receiver takes from Emergency, then System, then Normal</td><td>Ordering costs one check, not a sort; a Normal flood cannot fill the Emergency queue</td></tr>
+        <tr><td>Critical section</td><td>The three queue depths are read and the message taken in one short critical section</td><td>No higher-priority message can slip in between the check and the take</td></tr>
+        <tr><td>Direct task notifications</td><td>Every send, on any queue, wakes the receiver</td><td>No polling and no busy waiting; lighter than a semaphore. A queue set was not used because it returns any ready queue, not the most urgent one</td></tr>
+        <tr><td>Non-blocking logging</td><td>Tasks post events to a log queue with zero wait; one priority-1 task writes them</td><td>Slow output never delays a message; a full log queue counts a lost line instead of blocking</td></tr>
+        <tr><td>Bounded memory</td><td>Fixed queues, a fixed table of 16 pending retries, heap_4</td><td>No allocation while messages flow</td></tr>
+        <tr><td>1 kHz tick</td><td><code>configTICK_RATE_HZ</code> is 1000, so one tick is one millisecond</td><td>Delays are measured directly against the 10 ms target</td></tr>
+        <tr><td>Retry task with due times</td><td>One task holds the pending retries (10, 20, 40 ms); Emergency retries at once</td><td>A long wait for one message never blocks another</td></tr>
+      </table>
+    </div>
+    <h3 style="margin:32px 0 12px">Measured: one shared FIFO vs PriorityLink</h3>
+    <p>Same program, same load (100 Normal messages, one every 2 ms, 10 System, 1 Emergency at t = 100 ms, no injected failures). The baseline puts every message in one FIFO of the same total size (<code>--baseline</code>). 10 runs each, FreeRTOS POSIX port; run it yourself with <code>make compare</code>.</p>
+    <div class="tablewrap">
+      <table>
+        <tr><th></th><th>One shared FIFO</th><th>PriorityLink</th></tr>
+        <tr><td>Emergency delay (send to delivery)</td><td>190 ms (187 to 192)</td><td><b>5 ms</b> (5 to 6)</td></tr>
+        <tr><td>Messages waiting when the Emergency was sent</td><td>37</td><td>16, all overtaken</td></tr>
+        <tr><td>Longest System wait</td><td>245 ms</td><td>10 ms</td></tr>
+        <tr><td>Longest Normal wait</td><td>253 ms</td><td>127 ms</td></tr>
+        <tr><td>Messages delivered</td><td>111 of 111</td><td>111 of 111</td></tr>
+      </table>
+    </div>
+    <p class="note">The 5 ms that remain are the message the receiver is already processing (5 ms of simulated work): FreeRTOS preempts tasks, but one message's processing is not interrupted.</p>
+  </div>
+</section>
+
+<section id="demo">
   <div class="wrap">
     <h2>Demo</h2>
     <p class="sub">Our final demo is a live flood test on the FreeRTOS simulator. Below is the plan, then a small illustration of the idea (not the FreeRTOS run) that you can try now.</p>
     <div class="grid g3" style="margin-bottom:28px">
       <div class="card"><h3>1. Flood</h3><p>Press Start flood: 100 Normal messages pile up in the Normal queue lane.</p></div>
       <div class="card"><h3>2. Audience trigger</h3><p>A volunteer presses Send Emergency. The Emergency message jumps the Normal lane, and the page shows its delay in ms and how many Normal messages it skipped.</p></div>
-      <div class="card"><h3>3. Real data only</h3><p>The simulator prints one JSON line per event and a small bridge streams them to the page. Delays come from the simulator's tick timestamps. A recorded run can be replayed as a backup.</p></div>
+      <div class="card"><h3>3. Real data only</h3><p>The program writes one JSON line per event and the visualizer plots them. Delays come from the FreeRTOS tick timestamps. A recorded run can be loaded as a backup.</p></div>
     </div>
-    <p class="note" style="margin:0 0 24px">Status: planned for Week 14. Owners: JSON log (Alvin), command task (Harneet), bridge and viewer (Le Huu Duy, proposed). Full plan in the Demo Plan page.</p>
+    <p class="note" style="margin:0 0 24px">Status: the JSON log and a first visualizer (<code>make viz</code>) are on main. The visualizer runs the real build and replays it; streaming during the run is still to do. Full plan in the Demo Plan page.</p>
     <h3 style="margin:0 0 12px">Try the idea</h3>
     <div class="controls">
       <button type="button" id="addN">Add 10 Normal</button>
@@ -362,20 +405,97 @@ footer a { color: #fff; }
   </div>
 </section>
 
+<section id="run-it" class="alt">
+  <div class="wrap">
+    <h2>Run it yourself</h2>
+    <p class="sub">Download the project, build it, and test the priority behaviour. The FreeRTOS kernel is inside the repository, so nothing else needs downloading. Every test prints PASS or FAIL and the exit code is 0 only if everything passed.</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Option A: Linux, macOS or WSL</h3>
+        <p>Needs <code>gcc</code> and <code>make</code> (Ubuntu: <code>sudo apt install build-essential</code>).</p>
+<pre><code>git clone https://github.com/naomesk/signalguardians
+cd signalguardians
+make            # builds the program and the tests
+make check      # all tests + 3 scenarios
+make compare    # one FIFO vs PriorityLink</code></pre>
+        <p>On Windows, WSL (<code>wsl --install</code>, then the Ubuntu app) is the simplest route.</p>
+      </div>
+      <div class="card">
+        <h3>Option B: Windows (native)</h3>
+        <p>Needs CMake and Visual Studio 2022 with <b>Desktop development with C++</b>, or MinGW-w64. Uses the FreeRTOS Windows port.</p>
+<pre><code>git clone https://github.com/naomesk/signalguardians
+cd signalguardians
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release
+build\Release\prioritylink.exe</code></pre>
+        <p>Step-by-step commands for both systems are in <code>launch.txt</code>.</p>
+      </div>
+    </div>
+
+    <h3 style="margin:32px 0 12px">What you should see</h3>
+<pre><code>Emergency id=777: sent t=100ms, delivered t=106ms (delivery delay 6ms) - overtook 13 queued Normal messages
+Max end-to-end wait: Normal 149ms, System 11ms, Emergency 6ms
+  [PASS] No message lost or duplicated - 89 delivered + 22 failed = 111, expected 111
+  [PASS] Retry count = 3 per failed message
+  [PASS] Emergency jumped the Normal line
+ALL CHECKS PASSED (0 check(s) failed)</code></pre>
+    <p class="note">With <code>--log run.log</code> every event is written as one line: tick, type (E, S, N), event, message id, retries so far, and how many messages wait in the Emergency, System and Normal queues.</p>
+
+    <h3 style="margin:32px 0 12px">Tests you can run</h3>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Test</th><th>Command</th><th>What it checks</th></tr>
+        <tr><td>Unit tests</td><td><code>make test</code></td><td>Security (encrypt and checksum, 1000 round trips, corruption caught), queues (Emergency first, FIFO per queue, full queue, wake-up on any queue), retry (10, 20, 40 ms, Emergency at once, FAILED after 3)</td></tr>
+        <tr><td>Priority under flood</td><td><code>./build/prioritylink --fail-percent 0</code></td><td>The Emergency message is delivered within a few ms and overtakes the waiting Normal messages</td></tr>
+        <tr><td>Retry and failures</td><td><code>./build/prioritylink --fail-percent 20</code></td><td>Failed deliveries are retried after 10, 20 and 40 ms and logged FAILED after 3 retries; nothing is lost silently</td></tr>
+        <tr><td>Total link failure</td><td><code>./build/prioritylink --fail-percent 100 --flood 12 --system 3</code></td><td>Every message retried 3 times, then FAILED; no deadlock</td></tr>
+        <tr><td>Optimization</td><td><code>make compare</code></td><td>Emergency delay with one shared FIFO vs with PriorityLink</td></tr>
+        <tr><td>Count a log</td><td><code>python3 tools/count_events.py run.log</code></td><td>Sent, delivered and failed counts, and messages unaccounted for</td></tr>
+      </table>
+    </div>
+
+    <h3 style="margin:32px 0 12px">Options</h3>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Option</th><th>Meaning</th></tr>
+        <tr><td><code>--flood N</code>, <code>--flood-interval-ms MS</code></td><td>Number of Normal messages and the time between them (default 100, 2 ms)</td></tr>
+        <tr><td><code>--system N</code></td><td>Number of System messages (default 10)</td></tr>
+        <tr><td><code>--emergency-delay-ms MS</code></td><td>When the Emergency message is sent (default 100 ms)</td></tr>
+        <tr><td><code>--fail-percent P</code></td><td>Share of message ids whose delivery fails on purpose (default 20)</td></tr>
+        <tr><td><code>--baseline</code></td><td>One shared FIFO instead of the three priority queues, for comparison</td></tr>
+        <tr><td><code>--json</code>, <code>--log FILE</code></td><td>One JSON line per event, written to a file</td></tr>
+      </table>
+    </div>
+    <p class="note">Fixed constants (queue size, retries, backoff, XOR key, processing time) are in <code>include/config.h</code>.</p>
+
+    <h3 style="margin:32px 0 12px">Live visualizer</h3>
+<pre><code>pip install -r visualizer/requirements.txt
+make viz        # or: streamlit run visualizer/app.py</code></pre>
+    <p>A browser page opens. Choose the load, when the Emergency is sent and the failure rate, then press Run: the page runs the FreeRTOS program and shows the queue backlog, a replay, every message from sent to delivered or failed, the retries, and the comparison with one shared FIFO. A saved <code>run.jsonl</code> (from <code>make demo</code>) can be loaded instead.</p>
+
+    <h3 style="margin:32px 0 12px">If something goes wrong</h3>
+    <ul>
+      <li><b><code>make</code> not found on Windows:</b> use WSL, or the CMake commands of Option B.</li>
+      <li><b>The visualizer says the build is not found:</b> run <code>make</code> first, or paste the path of <code>prioritylink.exe</code> in the sidebar.</li>
+      <li><b>The Windows port runs slowly or hangs:</b> it needs a multi-core machine; close other heavy programs.</li>
+    </ul>
+  </div>
+</section>
+
 <section id="evaluation">
   <div class="wrap">
     <h2>How we evaluate it</h2>
-    <p class="sub">These targets are fixed. They have not been measured yet; results will be added here after the Week 14 experiments.</p>
+    <p class="sub">Targets fixed in the design, and what the integrated build measured (FreeRTOS POSIX port, 7 December).</p>
     <div class="tablewrap">
       <table>
-        <tr><th>Area</th><th>Target</th><th>How we measure</th></tr>
-        <tr><td>Priority correctness</td><td>Emergency processed before Normal in 100% of test runs</td><td>Compare message order in timestamped logs over repeated runs</td></tr>
-        <tr><td>Responsiveness</td><td>Emergency delay of 10 ms or less with 100 Normal messages queued</td><td>Send-to-receive time at low and high load</td></tr>
-        <tr><td>Delivery reliability</td><td>99%+ delivered within 3 retries, no silent loss</td><td>Inject failures; compare messages sent, delivered and logged</td></tr>
-        <tr><td>System stability</td><td>No queue overflow or task starvation under peak load</td><td>Peak queue depth, stack high-water marks, Normal-message wait time</td></tr>
+        <tr><th>Area</th><th>Target</th><th>Result</th></tr>
+        <tr><td>Priority correctness</td><td>Emergency processed before Normal in 100% of test runs</td><td>Met: checked automatically in every run of <code>make check</code></td></tr>
+        <tr><td>Responsiveness</td><td>Emergency delay of 10 ms or less with 100 Normal messages queued</td><td>Met: 5 to 6 ms (one shared FIFO: 190 ms)</td></tr>
+        <tr><td>Delivery reliability</td><td>99%+ delivered within 3 retries, no silent loss</td><td>No silent loss: every message ends delivered or logged FAILED after exactly 3 retries. The test injection fails the same ids on every attempt, so it measures the retry path, not recovery</td></tr>
+        <tr><td>System stability</td><td>No queue overflow or task starvation under peak load</td><td>Met: Normal messages wait (up to 127 ms) but are never dropped; 300-message floods pass</td></tr>
       </table>
     </div>
-    <!-- TODO: add results table and charts after the experiments -->
   </div>
 </section>
 
@@ -402,7 +522,7 @@ footer a { color: #fff; }
       <div class="card">
         <h3>Constraints</h3>
         <ul>
-          <li>FreeRTOS on the Windows MSVC simulator, no real hardware</li>
+          <li>FreeRTOS on the POSIX and Windows simulator ports, no real hardware</li>
           <li>Simulated messages and link, no real radio</li>
           <li>XOR is a demo cipher, not flight-grade security</li>
         </ul>
@@ -438,7 +558,7 @@ footer a { color: #fff; }
         <tr><td>Week 11</td><td>11/10</td><td>Proposal presentation; set up GitHub, Notion, simulator; finish design</td><td>Proposal done; setup finishing</td></tr>
         <tr><td>Week 12</td><td>11/17</td><td>Create tasks and queues; message types and priorities; first working flow</td><td>In progress</td></tr>
         <tr><td>Week 13</td><td>11/24</td><td>Progress presentation; retry and backoff; logger task</td><td>Presentation done; rest in progress</td></tr>
-        <tr><td>Week 14</td><td>12/1</td><td>XOR encryption; integration and tests; delay and backlog experiments; demo build (JSON log, command task, bridge, viewer)</td><td>Upcoming</td></tr>
+        <tr><td>Week 14</td><td>12/1</td><td>XOR encryption; integration and tests; delay and backlog experiments; demo build (JSON log, visualizer)</td><td>Done; visualizer streaming in progress</td></tr>
         <tr><td>Week 15</td><td>12/8</td><td>Record backup run, rehearse demo twice, final tests and demo; completion presentation; GitHub and Notion check</td><td>Upcoming</td></tr>
       </table>
     </div>

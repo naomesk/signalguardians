@@ -1,0 +1,34 @@
+============================================================================
+ freertos-kernel/ - the FreeRTOS kernel (third-party, unchanged)
+============================================================================
+
+This is the official FreeRTOS kernel, used exactly as released - we do
+not modify anything inside this folder. It is what makes PriorityLink a
+real RTOS application instead of a simulation on paper:
+
+  tasks.c, queue.c, list.c ... the kernel: task scheduling with
+                              priorities (our receiver at priority 5
+                              preempts the logger at priority 1), and the
+                              message queues our modules communicate
+                              through.
+
+  portable/ThirdParty/GCC/Posix/ ... the official POSIX port: lets the
+                              kernel run on a normal Linux PC (tasks are
+                              threads, 1 tick = 1 ms). Used by the
+                              Makefile build.
+
+  portable/MSVC-MingW/ ........ the Windows port, used by the CMake and
+                              scripts/build_windows.sh builds.
+
+  portable/MemMang/heap_4.c ... the heap allocator the kernel objects are
+                              created from.
+
+  include/ .................... the kernel API our code includes
+                              (FreeRTOS.h, task.h, queue.h).
+
+License: MIT - see LICENSE.md in this folder.
+Home: https://www.freertos.org/
+
+Our own kernel configuration is include/FreeRTOSConfig.h at the project
+root; the Makefile and CMakeLists.txt list exactly which kernel files are
+compiled into the application.

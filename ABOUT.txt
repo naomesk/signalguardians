@@ -1,0 +1,105 @@
+============================================================================
+ PriorityLink - project overview
+ Team 3 "Signal Guardian" - OS PBL, Project Task 1:
+ Spacecraft Communication System
+============================================================================
+
+THE PROBLEM
+-----------
+During a docking maneuver, a spacecraft receives a flood of routine
+telemetry just as a critical fault alarm arrives. A generic queue treats
+all traffic alike, so the alarm can wait behind hundreds of low-priority
+messages - unacceptable for crew and mission safety.
+
+THE IDEA
+--------
+Let the operating system decide who gets through:
+
+  - Messages are ranked by urgency: Emergency, System, Normal.
+  - One FreeRTOS queue per priority keeps Emergency messages first, even
+    under a Normal traffic spike. Under overload, Normal messages are
+    delayed, never dropped.
+  - Failed deliveries are retried with an increasing backoff
+    (10, 20, 40 ms); Emergency is retried at once. After 3 retries the
+    message is logged FAILED.
+  - Payloads are encrypted in transit (XOR, demo cipher) and protected by
+    a CRC-32 checksum.
+  - A timestamped logger records every event with the three queue depths,
+    in plain text or one JSON object per line.
+
+WHAT THE ASSIGNMENT ASKS, AND WHERE IT IS
+-----------------------------------------
+  Separate message types with different priorities .... include/msg.h,
+                                                        src/queues.c
+  Task-based structure (sender, receiver, logger,
+  retry tasks, FreeRTOS Task API) ..................... src/senders.c,
+                                                        src/receiver.c,
+                                                        src/logger.c,
+                                                        src/retry.c
+  Queue-based communication, backlog observable ....... src/queues.c,
+                                                        queue depths on
+                                                        every log line
+  Retry on failure with increasing backoff ............ src/retry.c
+  Simple encryption in transit (XOR) .................. src/security.c
+  Timestamped structured logs ......................... src/logger.c
+
+OS concepts exercised: priority scheduling, inter-task communication
+through queues, synchronisation (direct task notifications, critical
+sections), starvation avoidance, integrity checking on untrusted data.
+
+WHO DID WHAT (see INTEGRATION.md for the full mapping)
+------------------------------------------------------
+  M1 Message types .... Le Huu Duy          include/msg.h, src/msg.c
+  M2 Priority queues .. Woudneh Naomi E.    src/queues.c/h
+  M3 Security ......... Denis Mathis G.     src/security.c/h
+  M4 Senders .......... Harneet Kaur        src/senders.c/h
+  M5 Receiver ......... Harneet Kaur        src/receiver.c/h
+  M6 Retry ............ Yadav Roshan K.     src/retry.c/h
+  M7 Logger ........... team                src/logger.c/h
+  M8 Integration ...... team                src/main.c, Makefile
+
+Each integrated file notes its origin in a short header comment.
+
+FOLDER GUIDE (each folder carries its own .txt with the details)
+----------------------------------------------------------------
+  src/ .............. the application sources, one module per file pair
+                      (see src/SOURCES.txt)
+  include/ .......... the shared headers: Message_t, config constants,
+                      kernel config (see include/HEADERS.txt)
+  test/ ............. PC unit tests, no RTOS needed (see test/TESTS.txt)
+  scripts/ .......... helper build scripts (see scripts/SCRIPTS.txt)
+  freertos-kernel/ .. the official FreeRTOS kernel, unchanged
+                      (see freertos-kernel/ABOUT.txt)
+
+HOW IT RUNS
+-----------Tasks and priorities:
+  Emergency sender (5) / Receiver (5) / System sender (4) / Retry (3) /
+  Normal sender (2) / Logger (1) - higher number = more urgent.
+
+Flow:
+  senders --(Sec_Seal: XOR + CRC-32)--> priority queues --> receiver
+  (Sec_Open: verify checksum, decrypt, simulate work) --> delivered
+  to the ground station, or back to the retry task on failure.
+
+BUILD AND RUN
+-------------
+  Step-by-step test commands for Linux AND Windows: see launch.txt
+  at the project root. Summary:
+
+  make            build the application and the PC unit tests
+  make test       security unit tests (no RTOS needed)
+  make check      unit tests + 3 integration scenarios; exit code 0 only
+                  if every acceptance check passed
+  make demo       JSON log -> build/run.jsonl (one object per line)
+
+
+KNOWN LIMITATIONS
+-----------------
+  - XOR + CRC-32 is a teaching protection scheme: it demonstrates
+    integrity checking and demo confidentiality, not real security. The
+    cipher could be replaced without touching any caller, thanks to the
+    Sec_Seal / Sec_Open boundary.
+  - Runs on the FreeRTOS POSIX/Windows simulation ports (tasks are host
+    threads); timings reflect the simulated 1 ms tick.
+  - Failure injection is deterministic by design (id-based), which is
+    what makes the acceptance checks provable.

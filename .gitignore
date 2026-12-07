@@ -1,0 +1,6 @@
+build/
+*.o
+build-cmake/
+build-win/
+__pycache__/
+.streamlit/

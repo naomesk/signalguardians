@@ -1,0 +1,20 @@
+============================================================================
+ scripts/ - helper build scripts
+============================================================================
+
+  build_windows.sh ... cross-compiles the Windows build from Linux
+                       (zig cc targeting x86_64-windows-gnu, or any
+                       MinGW-w64 gcc on Windows itself). Produces
+                       build-win/prioritylink.exe and
+                       build-win/test_security.exe - real Windows
+                       binaries running the same code on the FreeRTOS
+                       MSVC-MingW port.
+
+                       On a real Windows machine, prefer CMake:
+
+                         cmake -S . -B build -G "MinGW Makefiles"
+                         cmake --build build && ctest --test-dir build
+
+                       The C project itself is platform-independent:
+                       only the FreeRTOS port differs (Posix on Linux,
+                       MSVC-MingW on Windows).

@@ -2,212 +2,325 @@
 
 **Making sure the most critical message always gets through.**
 
-PriorityLink is a priority-based spacecraft communication system built on FreeRTOS. It is the Team 3 "Signal Guardian" project for the OS PBL class, Task 1: Spacecraft Communication System.
+The integrated build of the *PriorityLink* project (Team 3 "Signal
+Guardian", OS PBL class, **Project Task 1 — Spacecraft Communication
+System**). It grew out of the **m3-security** branch (security module and
+PC unit tests) and brings together the whole team's modules — message
+types, priority queues, senders, receiver, retry, logger — into one
+system on **real FreeRTOS** (the professor's requirement), running on the
+official FreeRTOS **POSIX port** so it builds, runs and is tested on a
+normal Linux PC.
 
-Repository: https://github.com/naomesk/signalguardians
+## What the course assignment asks (Task 1) and where it is implemented
 
-## The problem
-
-During a docking maneuver, a spacecraft receives a flood of routine telemetry just as a critical fault alarm arrives. The alarm must not wait behind the data. Generic messaging treats all traffic alike, so urgent messages can be delayed or lost under load, putting crew and mission at risk.
-
-## The idea
-
-Let the operating system decide who gets through.
-
-- **Messages are ranked by urgency:** Emergency, System and Normal.
-- **One queue per priority** keeps Emergency messages first, even when routine traffic spikes. Under overload Normal messages are delayed, never dropped.
-- **Retry with backoff** recovers failed deliveries (3 retries at 10, 20 and 40 ms; Emergency is retried at once).
-- **Encrypted, timestamped logs** prove what happened and make failures auditable.
-- **A live visualizer** shows a flood of Normal traffic and an Emergency message jumping the line (see Live demo).
-
-### Message types
-
-| Type | Example | Priority | Processing rule |
-|---|---|---|---|
-| Emergency | Fault alarm, abort command | High | Processed first, immediate retry |
-| System | Subsystem status and health | Medium | Processed after Emergency messages |
-| Normal | Routine telemetry, general messages | Low | Processed when the CPU is free; may wait in the queue |
-
-## How it works
-
-```mermaid
-flowchart LR
-  E[Emergency Sender] --> QE[Emergency Queue]
-  S[System Sender] --> QS[System Queue]
-  N[Normal Sender] --> QN[Normal Queue]
-  QE --> R[Receiver Task]
-  QS --> R
-  QN --> R
-  R --> L[Logger Task]
-  R -- delivery failed --> T[Retry and Backoff Task]
-  T -- resend after backoff --> QE
-  T -- resend after backoff --> QS
-  T -- resend after backoff --> QN
-  QE -. length .-> L
-  QS -. length .-> L
-  QN -. length .-> L
-```
-
-1. A sender creates a message, encrypts its payload with XOR, then sets a checksum (`Sec_Seal`).
-2. The message goes into the queue for its priority.
-3. The receiver takes the highest-priority message (Emergency, then System, then Normal), verifies the checksum, then decrypts (`Sec_Open`).
-4. If delivery fails, the receiver reports it once to the retry task, which resends after a backoff delay (Emergency immediately). After the third retry the message is logged as FAILED.
-5. The logger records every event with a timestamp and the three queue lengths.
-
-The architecture has three layers: **Ingest** (senders and encryption), **Deliver reliably** (queues, receiver, retry) and **Monitor and trace** (logger).
-
-### Task priorities
-
-| Task | Priority |
+| Assignment requirement | Implementation |
 |---|---|
-| Emergency sender | 5 |
-| Receiver | 5 |
-| System sender | 4 |
-| Retry | 3 |
-| Command task (demo only) | 3 |
-| Normal sender | 2 |
-| Logger | 1 |
+| Separate message types: Normal / System / Emergency, each with a different priority | `include/msg.h`, `src/queues.c` (one queue per type) |
+| Task-based structure: sender, receiver, logger, retry tasks via the FreeRTOS task API | `src/senders.c`, `src/receiver.c`, `src/logger.c`, `src/retry.c`, all `xTaskCreate`-based |
+| Queue-based communication between tasks; observe queue length and backlog | `src/queues.c` (3 × `xQueueCreate`), queue depths printed on every log line |
+| Retry on failed delivery with increasing backoff | `src/retry.c`: 10 → 20 → 40 ms, Emergency retried immediately, `FAILED` after 3 retries |
+| Simple encryption in transit (XOR) + timestamped structured logs | `src/security.c` (XOR + CRC-32), `src/logger.c` (text **and** JSON formats) |
 
-### Log line format
+OS concepts exercised: **priority scheduling** (6 task priority levels),
+**IPC through message queues**, **synchronisation** (direct task
+notifications, critical sections), **indefinite postponement avoidance**
+(Normal traffic is delayed under overload, never dropped), **integrity
+checking** on untrusted data.
 
-```
-[tick] [TYPE] [EVENT] id=<id> retries=<n> qE=<n> qS=<n> qN=<n>
-```
-
-With `LOG_JSON` set to 1 in `config.h`, the logger prints one JSON object per line instead (used by the demo viewer):
+## Architecture
 
 ```
-{"t":1042,"type":"E","ev":"RECEIVED","id":57,"r":0,"qE":0,"qS":1,"qN":14}
+Emergency sender (prio 5) ──┐
+System sender   (prio 4) ──┼─> 3 priority queues ──> Receiver (prio 5)
+Normal sender   (prio 2) ──┘   (E > S > N)          │  verify CRC-32, decrypt,
+                                                    │  simulate work (5 ms)
+                            ┌───────────────────────┤
+                            v                       │ delivery fails
+                     Logger task (prio 1)           v
+                     text / JSON lines         Retry task (prio 3)
+                                               10/20/40 ms backoff,
+                                               resend into its queue;
+                                               FAILED after 3 retries
 ```
 
-## Operating system concepts
+Key design decisions (kept from the original team agreements):
 
-- **Scheduling:** task priorities decide which task runs first.
-- **IPC:** queues carry messages between tasks.
-- **Synchronization:** no lost or corrupted data.
+- **Strict priority delivery.** Every send wakes the receiver with a
+  direct task notification; the receiver always drains Emergency → System
+  → Normal before blocking again. (A FreeRTOS *queue set* was deliberately
+  avoided: `xQueueSelectFromSet` returns *a* ready member, not the
+  highest-priority one, so it cannot guarantee that Emergency wins.)
+- **One canonical `Message_t`** (`include/msg.h`): `id`, `type`, `length`,
+  `payload[128]`, `retries`, `timestamp`, `checksum`. `length` is filled
+  *before* encryption (encrypted bytes may contain `0x00`).
+- **Checksum discipline.** CRC-32 (poly `0xEDB88320`) covers `id`, `type`,
+  `length` and the **encrypted** payload — the bytes that actually travel.
+  `retries`/`timestamp` are excluded so the retry task and logger can
+  update them freely. On checksum failure the receiver **never decrypts**.
+- **Re-seal on retry.** The receiver decrypts before deciding; when it
+  hands a message back to the retry task, the retry task re-encrypts
+  (`Sec_Seal`) before the message travels again.
+- **Deterministic failure injection.** A message fails delivery iff
+  `Msg_FailClass(id) = (id*61) % 100 < failPercent` — spread evenly over
+  any 100 consecutive ids, reproducible across runs and consistent
+  between receiver and monitor.
+- **XOR is a demo cipher**, not security (stated in the original repo and
+  kept true here); CRC-32 detects accidental corruption, not attackers.
 
-## Modules
+Companion documents sit next to this README:
 
-Each module has one owner, one header and one stub, so modules can be built separately. All constants live in `config.h`.
+- **`INTEGRATION.md`** — how the team's work was integrated: which branch
+  each module comes from and how the open integration points were settled.
+- **`ABOUT.txt`** — a plain-text overview of the whole project, with a
+  guide to every folder (each folder also carries its own .txt).
+- **`launch.txt`** — step-by-step build & test commands for Linux and
+  Windows.
 
-| Module | What it does | Owner |
-|---|---|---|
-| M1 Message types | `msg.h`, `config.h`: message format, constants, priorities | Le Huu Duy |
-| M2 Queue | Three queues plus a queue set; the only place ordering is decided | Woudneh Naomi Eskinder |
-| M3 Security | XOR encryption, checksum, `Sec_Seal` and `Sec_Open` | Denis Mathis Ghislain |
-| M4 Senders | Three sender tasks, burst generator, demo command task | Harneet Kaur |
-| M5 Receiver | Receiver task and failure injection | Harneet Kaur |
-| M6 Retry | Retry task and backoff | Yadav Roshan Kumar |
-| M7 Logger | Log queue, text and JSON log formats, stack report | Mureithi Alvin Kinyua |
-| M8 Application | `main.c`, task creation, integration | Woudneh Naomi Eskinder |
-| M9 Demo (proposed owner) | Bridge program and viewer page, outside FreeRTOS | Le Huu Duy |
-
-Full design documents are in the team Notion workspace: Functional Requirements, System Architecture, High-Level Design, Low-Level Design, Demo Plan and R&R.
-
-## Project structure (proposed)
-
-This layout is a proposal. Adjust it to match the real repository.
+## Repository layout
 
 ```
-signalguardians/
-├── README.md
-├── docs/                   # GitHub Pages source
-│   └── index.html          # landing page with live demo section
+prioritylink/
+├── Makefile                  # make, make test, make check, make demo
+├── include/
+│   ├── config.h              # every tunable constant (single source of truth)
+│   ├── msg.h                 # the ONE canonical Message_t
+│   └── FreeRTOSConfig.h      # config for the FreeRTOS POSIX port, 1 tick = 1 ms
 ├── src/
-│   ├── main.c              # M8: creates tasks in order
-│   ├── config.h            # M1: every constant
-│   ├── msg.h / msg.c       # M1: message type and ID counter
-│   ├── queue.h / .c        # M2: three queues + queue set
-│   ├── security.h / .c     # M3: XOR, checksum, Sec_Seal, Sec_Open
-│   ├── senders.h / .c      # M4: sender tasks, Burst_Start
-│   ├── demo.h / demo.c     # M4: command task (demo_cmd.txt)
-│   ├── receiver.h / .c     # M5: receiver, failure injection
-│   ├── retry.h / .c        # M6: retry and backoff
-│   └── logger.h / .c       # M7: text and JSON log
-├── demo/                   # M9: live demo (outside FreeRTOS)
-│   ├── bridge.py           # runs the simulator, streams events, sends commands
-│   ├── viewer.html         # animated queues and Emergency flash
-│   └── sample_run.jsonl    # recorded run for replay mode
-├── test/                   # per-module tests with stubs
-└── results/                # experiment logs and measurements
+│   ├── queues.c/.h           # M2: three priority queues + strict-priority receive
+│   ├── security.c/.h         # M3: XOR + CRC-32 + Sec_Seal / Sec_Open
+│   ├── senders.c/.h          # M4: sender tasks
+│   ├── receiver.c/.h         # M5: receiver task + failure injection
+│   ├── retry.c/.h            # M6: retry task + backoff
+│   ├── logger.c/.h           # M7: log-queue task, text/JSON, capture hook
+│   ├── msg.c, hooks.c
+│   └── main.c                # M8: demo scenario, monitor task, self-checks
+├── test/
+│   ├── test_security.c       # M3 unit tests on a plain PC (no RTOS needed)
+│   ├── test_queue.c          # M2 unit tests on the FreeRTOS kernel
+│   └── test_retry.c          # M6 unit tests on the FreeRTOS kernel
+├── visualizer/               # M9: Streamlit page that runs and plots the build
+├── tools/count_events.py     # counts sent / delivered / FAILED in a log
+├── docs/index.html           # project site (GitHub Pages)
+└── freertos-kernel/          # FreeRTOS kernel + POSIX port
 ```
 
-## Live demo
+## Build and run
 
-The final demo is a live flood test. The simulator prints one JSON line per event, a small Python bridge forwards them to a browser page, and the page animates the three queues, the receiver and the Emergency message.
+Requirements: `gcc`, `make`, POSIX threads (any Linux). A CMake build is
+also provided and is the recommended route on Windows. **Step-by-step
+commands for testing on Linux and on a Windows PC: see `launch.txt`.**
 
-- **Start flood** sends 100 Normal messages as fast as the queue allows.
-- **Send Emergency** (pressed by a volunteer from the audience) sends one Emergency message during the flood. The page shows it jumping the Normal lane, its delay in ms and how many Normal messages it skipped.
-- **Replay mode** plays back a saved `run.jsonl` without the simulator. This is the backup if the live run fails.
-
-How it connects: the bridge writes a letter (`E` or `B`) into `demo_cmd.txt`; the command task in the simulator reads it every 50 ms and acts. Delays are computed from the simulator's tick timestamps (1 tick = 1 ms), never from the browser. The page shows only real events, never made-up data.
-
-Commands (once the demo files exist; names may change):
-
-```
-python demo/bridge.py                      # live: starts the simulator and the page
-python demo/bridge.py --replay demo/sample_run.jsonl   # replay only
+```bash
+make              # builds build/prioritylink and build/test_security
+make test         # unit tests: security (PC), queues and retry (FreeRTOS)
+make check        # unit tests + 3 integration scenarios, exit code proves it
+make compare      # same scenario with one shared FIFO vs the priority lanes
+make demo         # default scenario with JSON log -> build/run.jsonl
+make viz          # visualizer (pip install -r visualizer/requirements.txt)
 ```
 
-## Landing page (GitHub Pages)
+or, with CMake (Linux, macOS, WSL, Windows):
 
-The landing page lives in `docs/index.html`. It is a single self-contained file that covers the problem, solution, architecture, project progress, final design, the live demo, evaluation targets, team and schedule.
+```bash
+cmake -S . -B build && cmake --build build && ctest --test-dir build
+```
 
-To publish it with GitHub Pages:
+## Windows support
 
-1. Push the repository to GitHub.
-2. Open **Settings, Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, select the `main` branch and the `/docs` folder, then save.
-4. The site appears at `https://naomesk.github.io/signalguardians/` after a minute or so.
+The project is **dual-platform**. It runs on real FreeRTOS on both sides:
 
-To preview it locally, open `docs/index.html` in a browser.
-
-To show live Notion pages on the site, publish the page in Notion (Share, Publish to web) and paste the link into the `NOTION` block near the end of `docs/index.html`.
-
-## Building and running
-
-Platform: FreeRTOS Windows MSVC simulator port, language C. Toolchain steps and the exact build command are still to be written once the project template is final.
-
-## How we evaluate it
-
-These targets are fixed. They have not been measured yet; results come from the Week 14 experiments.
-
-| Area | Target | How we measure |
+| | Linux / macOS / WSL | Windows |
 |---|---|---|
-| Priority correctness | Emergency processed before Normal in 100% of test runs | Compare message order in timestamped logs over repeated runs |
-| Responsiveness | Emergency delay of 10 ms or less with 100 Normal messages queued | Send-to-receive time at low and high load |
-| Delivery reliability | 99%+ delivered within 3 retries, no silent loss | Inject failures (`FAIL_PERCENT`, fixed seed); compare sent, delivered and logged |
-| System stability | No queue overflow or task starvation under peak load | Peak queue depth, stack high-water marks, Normal-message wait time |
-| Demo fidelity | The viewer never changes the measured results | Delays come from tick timestamps; logger stays lowest priority |
+| FreeRTOS port | `portable/ThirdParty/GCC/Posix` | `portable/MSVC-MingW` |
+| Build | `make` or CMake | CMake (Visual Studio 2022 or MinGW-w64) or `scripts/build_windows.sh` |
+| Verified here | ✅ `make check` + CTest 4/4 | ✅ real `.exe` cross-compiled and executed (Wine), all tests pass |
 
-## Constraints and scope
+On a Windows machine:
 
-- FreeRTOS on a simulator, no real spacecraft hardware.
-- One processor, limited memory and stack per task, so priorities need careful tuning.
-- About 5 weeks, final demo on 12/8; six members with mixed RTOS experience.
-- Simulated messages and link, no real radio.
-- XOR is a demo cipher, not flight-grade security.
-- Focus on priority, retry and logging, plus a live demo visualizer.
+```bat
+cmake -S . -B build                    & rem Visual Studio generator
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
 
-## Schedule
+or with MinGW-w64: `cmake -S . -B build -G "MinGW Makefiles"` then
+`cmake --build build && ctest --test-dir build`.
 
-| Week | Date | Plan |
+Two portability details are handled in the code: monotonic time comes
+from `QueryPerformanceCounter` on Windows (`clock_gettime` elsewhere,
+`src/msg.c`), and the run terminates with `exit()` on Windows because the
+MSVC-MingW port cannot join its task threads (`vPortEndScheduler` only
+clears a flag) — see `prvEndRun()` in `src/main.c`. The Windows port
+requires a multi-core machine.
+
+**Proof for the Windows build**: the `.exe` binaries were produced by
+`scripts/build_windows.sh` (`zig cc -target x86_64-windows-gnu`, MinGW
+runtime — a plain `x86_64-w64-mingw32-gcc` gives the same result) and
+executed: unit tests `ALL TESTS PASSED`, then the three integration
+scenarios (default / zero-failure / total-failure) all
+`ALL CHECKS PASSED`, exit code 0 everywhere. Sample output:
+
+```
+Sent: 111  Delivered: 89  Failed after 3 retries: 22  Retry events: 66  Checksum errors: 0
+Emergency id=777: sent t=104ms, delivered t=110ms (delivery delay 6ms) - overtook 17 queued Normal messages
+  [PASS] No message lost or duplicated
+  ...
+ALL CHECKS PASSED (0 check(s) failed)
+```
+
+The application is configurable:
+
+```bash
+./build/prioritylink [--flood N] [--flood-interval-ms MS] [--system N]
+                     [--emergency-delay-ms MS] [--fail-percent P]
+                     [--baseline] [--json] [--log FILE]
+```
+
+`--baseline` replaces the three priority lanes with one shared FIFO of
+the same total capacity (48 messages). It exists only to measure what the
+priority design buys; every run also prints one `RESULT ...` line that
+`make compare` and the visualizer read.
+
+## FreeRTOS optimization, measured
+
+This is an operating-systems project: the work is in using FreeRTOS well
+for this scenario, then proving the gain. The mechanisms:
+
+| FreeRTOS mechanism | How PriorityLink uses it |
+|---|---|
+| Fixed-priority preemptive scheduler | Receiver and Emergency sender at 5, System 4, Retry 3, Normal 2, Logger 1 |
+| One queue per priority (`xQueueCreate` x3) | Ordering is decided in one place (`Queues_ReceiveHighest`), Emergency first |
+| Critical section | The three lane depths are read and the message taken atomically, so a higher-priority message cannot slip in between |
+| Direct task notification | Every send wakes the receiver at once, on any lane, with no polling and no queue set |
+| Bounded memory | Fixed queues of 16 per lane, fixed retry table of 16, `heap_4`; Normal traffic is delayed when its lane is full, never dropped |
+| Non-blocking logging | Tasks post events to a log queue; one priority-1 task does the slow I/O |
+| 1 kHz tick | 1 tick = 1 ms, so every timestamp in the logs is in milliseconds |
+
+**Baseline vs PriorityLink**: `make compare`, scenario 100 Normal (one
+every 2 ms) + 10 System + 1 Emergency at t=100 ms, no failure injection,
+10 runs each on the POSIX port:
+
+| | One shared FIFO (baseline) | Three priority lanes (PriorityLink) |
 |---|---|---|
-| Week 11 | 11/10 | Proposal presentation; set up GitHub, Notion, simulator; finish design |
-| Week 12 | 11/17 | Create tasks and queues; message types and priorities; first working flow |
-| Week 13 | 11/24 | Progress presentation; retry and backoff; logger task |
-| Week 14 | 12/1 | XOR encryption; integration and tests; delay and backlog experiments; demo build (JSON log, command task, bridge, viewer) |
-| Week 15 | 12/8 | Record backup run, rehearse demo twice, final tests and demo; completion presentation; GitHub and Notion check |
+| Emergency delivery delay | **190 ms** (187-192) | **5 ms** (5-6) |
+| Messages queued when the alarm was sent | 37 | 16 (all Normal, overtaken) |
+| Max System wait | 245 ms | 10 ms |
+| Max Normal wait | 253 ms | 127 ms |
+| Delivered | 111 / 111 | 111 / 111 |
 
-## Team
+The Emergency delay with priority lanes is bounded by the message the
+receiver is already processing (5 ms of simulated work): FreeRTOS
+preempts tasks, but one message's processing is not interrupted.
 
-Team 3 "Signal Guardian": Woudneh Naomi Eskinder (leader), Denis Mathis Ghislain (co-leader), Yadav Roshan Kumar, Mureithi Alvin Kinyua, Harneet Kaur, Le Huu Duy.
+## Visualizer (M9)
 
-## References
+`make viz` opens a Streamlit page that runs `build/prioritylink` with the
+chosen scenario (or loads a saved `run.jsonl`) and shows the backlog per
+lane, a replay, each message's life from SENT to DELIVERED / FAILED, the
+retries, the payload before and after XOR, and the baseline comparison.
+See `visualizer/README.md`.
 
-- FreeRTOS website: https://www.freertos.org/
-- Mastering the FreeRTOS Real Time Kernel: A Hands-On Tutorial Guide, and its companion source code
-- FreeRTOS Reference Manual
-- Operating Systems textbook (Life and Power Press)
-- Lecture slides: Process, Thread, Concurrency, Processor Scheduling
-- Project task description (LMS)
+## Proof that it works
+
+`make check` runs everything below and exits 0 only when **all** checks pass.
+
+**0. Queue and retry unit tests (FreeRTOS kernel)**:
+
+- `test_queue` (M2): strict E > S > N order whatever the send order, FIFO
+  inside a lane, full lane refused, depths, empty queues, an Emergency
+  sent while the receiver is blocked wakes it at once (0 ms), baseline
+  FIFO order — `ALL QUEUE TESTS PASSED`.
+- `test_retry` (M6, Roshan's test on the integrated interfaces): resends
+  after 10 / 20 / 40 ms, retry counter 1..3, no 4th resend, one
+  `FAILED` event, Emergency resent after 0 ms — `ALL RETRY TESTS PASSED`.
+
+**1. Security unit tests (PC, no RTOS)** — `ALL TESTS PASSED`:
+
+- 1000 random `Sec_Seal` → `Sec_Open` round-trips restore the payload;
+- flipping 1 bit in payload / id / type / length ⇒ `SEC_BAD_CHECKSUM`,
+  payload left untouched;
+- changing `retries`/`timestamp` does not break verification;
+- NULL / oversize arguments rejected;
+- CRC-32 matches the standard check value (`CRC32("123456789") = 0xCBF43926`).
+
+**2. Integration — default scenario** (100 Normal flood at 2 ms, 10 System,
+1 Emergency at t=100 ms, 20 % failure injection):
+
+```
+Sent: 111  Delivered: 89  Failed after 3 retries: 22  Retry events: 66  Checksum errors: 0
+Emergency id=777: sent t=100ms, delivered t=106ms (delivery delay 6ms) - overtook 13 queued Normal messages
+Max end-to-end wait: Normal 152ms, System 10ms, Emergency 6ms
+  [PASS] No message lost or duplicated - 89 delivered + 22 failed = 111, expected 111
+  [PASS] Failure injection behaved as configured
+  [PASS] Retry count = 3 per failed message
+  [PASS] No checksum corruption in transit
+  [PASS] Emergency delivered before every Normal sent after it
+  [PASS] Emergency jumped the Normal line
+ALL CHECKS PASSED (0 check(s) failed)
+```
+
+The Emergency alarm overtakes the whole Normal backlog in 6 ms while
+Normal messages wait up to 152 ms — exactly the behaviour the project is
+about. The 22 permanently failed messages are the ids the failure
+injection designates; each was retried exactly 3 times (10/20/40 ms) and
+then logged `FAILED`.
+
+**3. Integration — zero failures** (`--fail-percent 0`): all 111 messages
+delivered, none lost, emergency still first.
+
+**4. Integration — total channel failure** (`--fail-percent 100`, 16
+messages = retry-table capacity): every message retried exactly 3 times
+(48 `RETRIED` events) then logged `FAILED`; nothing lost, nothing
+delivered, no deadlock.
+
+**5. Stress** — 5 consecutive runs of a bigger flood (300 Normal + 20
+System + 1 Emergency = 321 messages): 5/5 `ALL CHECKS PASSED`, exit 0.
+
+Log excerpt around the Emergency jump (text mode):
+
+```
+[   101] [N] [RECEIVED   ] id=13      retries=0 qE=0 qS=0 qN=15
+[   101] [?] [CMD        ] id=4294967295 retries=0 qE=0 qS=0 qN=15
+[   101] [E] [SENT       ] id=777     retries=0 qE=0 qS=0 qN=15   <- alarm mid-flood
+[   106] [E] [RECEIVED   ] id=777     retries=0 qE=0 qS=2 qN=16   <- picked FIRST
+[   111] [E] [DELIVERED  ] id=777     retries=0 qE=0 qS=2 qN=16
+```
+
+JSON mode (one object per line, for external tools): run with
+`--json`, e.g. `./build/prioritylink --json --log build/run.jsonl`.
+
+## Relationship to the team repository
+
+The integrated modules come from the team's branches, and each file notes
+its origin in a short header comment:
+
+- `src/security.c/h` — the m3-security module, unchanged;
+- `src/retry.c/h` — Roshan's retry task and backoff, on the shared
+  queue/security interfaces;
+- `src/msg.c/h` — Duy's message creation and priority mapping, on the
+  shared `Message_t`;
+- `src/queues.c/h` — Woudneh's three-lane queue design with
+  strict-priority selection, plus the baseline FIFO mode and the fix
+  found by `test_queue` (a blocking receive now wakes on any lane);
+- `test/test_retry.c`, `tools/count_events.py` — Roshan's retry test and
+  log counter, on the integrated interfaces;
+- `src/logger.c/h` — Alvin's logger (the `logger H` / `logger c` files on
+  main), renamed and completed;
+- `visualizer/` — M9, first version.
+
+`INTEGRATION.md` lists the full mapping and the agreed decisions applied
+while integrating. The team's agreed conventions are kept throughout:
+128-byte payloads, queues of 16, XOR key in `config.h`,
+`Sec_Seal`/`Sec_Open` as the only security entry points. The whole
+pipeline runs end to end on real FreeRTOS, with `make check` proving
+the acceptance rules.
+
+## Known limitations
+
+- XOR + CRC-32 is a **teaching** protection scheme: it demonstrates
+  integrity checking, not confidentiality or tamper resistance.
+- Runs on the FreeRTOS POSIX/Windows simulation ports (tasks = host
+  threads); timings reflect the simulated 1 ms tick, not a hard
+  real-time target.
+- Failure injection is deterministic by design (id-based), which is what
+  makes the acceptance checks provable.
