@@ -52,10 +52,10 @@ WHO DID WHAT (see INTEGRATION.md for the full mapping)
   M1 Message types .... Le Huu Duy          include/msg.h, src/msg.c
   M2 Priority queues .. Woudneh Naomi E.    src/queues.c/h
   M3 Security ......... Denis Mathis G.     src/security.c/h
-  M4 Senders .......... Harneet Kaur        src/senders.c/h
-  M5 Receiver ......... Harneet Kaur        src/receiver.c/h
+  M4 Senders .......... Mureithi Alvin K.   src/senders.c/h   (assigned: Harneet Kaur)
+  M5 Receiver ......... Mureithi Alvin K.   src/receiver.c/h  (assigned: Harneet Kaur)
   M6 Retry ............ Yadav Roshan K.     src/retry.c/h
-  M7 Logger ........... team                src/logger.c/h
+  M7 Logger ........... Mureithi Alvin K.   src/logger.c/h
   M8 Integration ...... team                src/main.c, Makefile
 
 Each integrated file notes its origin in a short header comment.

@@ -24,13 +24,13 @@ comment.
                              used by the rest of the team: Sec_Seal() and
                              Sec_Open().
 
-  senders.c / senders.h .... M4 (Harneet Kaur) - the sender tasks: a flood
+  senders.c / senders.h .... M4 (Mureithi Alvin Kinyua) - the sender tasks: a flood
                              of Normal telemetry, a trickle of System
                              health messages, plus Sender_SendOne() used by
                              the demo command task to inject the Emergency
                              alarm mid-flood.
 
-  receiver.c / receiver.h .. M5 (Harneet Kaur) - the receiver task: takes
+  receiver.c / receiver.h .. M5 (Mureithi Alvin Kinyua) - the receiver task: takes
                              the highest-priority message, verifies the
                              checksum (never decrypts untrusted data),
                              decrypts, simulates work, and either delivers

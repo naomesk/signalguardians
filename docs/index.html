@@ -293,8 +293,8 @@ footer a { color: #fff; }
         <tr><td>M1 Message types</td><td>Message format, the three types, all constants in one config file</td><td>Le Huu Duy</td></tr>
         <tr><td>M2 Queue</td><td>One queue per priority; hands out the most urgent message first</td><td>Woudneh Naomi Eskinder</td></tr>
         <tr><td>M3 Security</td><td>XOR encryption and checksum as pure functions</td><td>Denis Mathis Ghislain</td></tr>
-        <tr><td>M4 Senders</td><td>Emergency, System and Normal sender tasks; burst generator; demo command task</td><td>Harneet Kaur</td></tr>
-        <tr><td>M5 Receiver</td><td>Takes messages by priority, verifies, decrypts, injects test failures</td><td>Harneet Kaur</td></tr>
+        <tr><td>M4 Senders</td><td>Emergency, System and Normal sender tasks; burst generator; demo command task</td><td>Mureithi Alvin Kinyua (originally assigned to Harneet Kaur)</td></tr>
+        <tr><td>M5 Receiver</td><td>Takes messages by priority, verifies, decrypts, injects test failures</td><td>Mureithi Alvin Kinyua (originally assigned to Harneet Kaur)</td></tr>
         <tr><td>M6 Retry</td><td>Resends failed messages with backoff; logs a failure after the last retry</td><td>Yadav Roshan Kumar</td></tr>
         <tr><td>M7 Logger</td><td>Timestamped event log (text and JSON) with queue lengths and stack marks</td><td>Mureithi Alvin Kinyua</td></tr>
         <tr><td>M8 Application</td><td>Creates all tasks and runs the integration</td><td>Woudneh Naomi Eskinder</td></tr>
@@ -541,8 +541,8 @@ make viz        # or: streamlit run visualizer/app.py</code></pre>
         <tr><td>Woudneh Naomi Eskinder</td><td>Queue-based communication; Integration</td><td>M2, M8</td><td>Leader</td></tr>
         <tr><td>Denis Mathis Ghislain</td><td>XOR encryption and message integrity</td><td>M3</td><td>Co-leader</td></tr>
         <tr><td>Yadav Roshan Kumar</td><td>Message retry task and backoff logic</td><td>M6</td><td>-</td></tr>
-        <tr><td>Mureithi Alvin Kinyua</td><td>Logger task and testing</td><td>M7</td><td>-</td></tr>
-        <tr><td>Harneet Kaur</td><td>Sender and Receiver tasks; failure injection</td><td>M4, M5</td><td>Meeting note taker</td></tr>
+        <tr><td>Mureithi Alvin Kinyua</td><td>Sender, Receiver and Logger tasks; failure injection; testing</td><td>M4, M5, M7</td><td>-</td></tr>
+        <tr><td>Harneet Kaur</td><td>M4 and M5 originally assigned; taken over by Alvin</td><td>-</td><td>Meeting note taker</td></tr>
         <tr><td>Le Huu Duy</td><td>Message types, constants and task priorities</td><td>M1</td><td>Presentation maker</td></tr>
       </table>
     </div>
@@ -583,33 +583,40 @@ make viz        # or: streamlit run visualizer/app.py</code></pre>
 <footer>
   <div class="wrap">
     <strong>PriorityLink</strong> &middot; Team 3 Signal Guardian &middot; OS PBL class, Task 1.
-    <br><a href="https://github.com/naomesk/signalguardians">GitHub repository</a>
+    <br><a href="https://github.com/naomesk/signalguardians">GitHub repository</a> · <a href="https://www.notion.so/40d74002420f8049a53de089f068e7e7" target="_blank" rel="noopener">Notion workspace</a>
   </div>
 </footer>
 
 <script>
-/* Notion embeds. In Notion, open each page, choose Share > Publish > Publish to web,
-   copy the public link, and paste it between the quotes below. Leave "" to hide an embed. */
-var NOTION = {
-  todo: "",   // Team To-Do List (published board view)
-  fr:   "",   // Functional Requirements
-  hld:  "",   // High-Level Design
-  arch: "",   // System Architecture
-  lld:  "",   // Low-Level Design
-  rr:   "",   // R&R
-  demo: ""    // Demo Plan
+/* Notion. NOTION_PAGE holds the workspace link for each page, so the
+   "Open in Notion" buttons always work for team members. To also show a live
+   preview on this site, publish the page in Notion (Share > Publish) and paste
+   the public link into NOTION_PUBLIC. Leave "" to show the button only. */
+var NOTION_PAGE = {
+  home: "https://www.notion.so/40d74002420f8049a53de089f068e7e7",
+  todo: "https://www.notion.so/41b74002420f814d8a3cdcc476846ce8",
+  fr:   "https://www.notion.so/41b74002420f81008d05f43ff28a1e29",
+  hld:  "https://www.notion.so/41b74002420f8185881af2a026faa53d",
+  arch: "https://www.notion.so/41b74002420f810298e5e2753f2470c0",
+  lld:  "https://www.notion.so/41b74002420f8113b92ac9b1b613ab30",
+  rr:   "https://www.notion.so/40d74002420f80659dc9d45ae94b9df0",
+  demo: "https://www.notion.so/42274002420f813d9d89d8f98c01ffab"
 };
+var NOTION_PUBLIC = { todo: "", fr: "", hld: "", arch: "", lld: "", rr: "", demo: "" };
 (function () {
   Array.prototype.forEach.call(document.querySelectorAll("[data-embed]"), function (box) {
-    var url = NOTION[box.getAttribute("data-embed")];
-    if (!url) return;
+    var key = box.getAttribute("data-embed");
+    var pub = NOTION_PUBLIC[key], link = pub || NOTION_PAGE[key];
+    var a = box.querySelector(".openlink");
+    var pending = box.querySelector(".pending");
+    if (link && a) { a.href = link; a.hidden = false; }
+    if (!pub) { if (pending && link) pending.hidden = true; return; }
     var f = document.createElement("iframe");
-    f.src = url;
+    f.src = pub;
     f.loading = "lazy";
     f.title = (box.querySelector("h3") || {}).textContent || "Notion page";
     box.querySelector(".embedslot").appendChild(f);
-    var a = box.querySelector(".openlink");
-    a.href = url; a.hidden = false;
+    if (pending) pending.hidden = true;
     box.classList.add("live");
   });
 })();

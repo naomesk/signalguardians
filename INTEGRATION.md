@@ -12,8 +12,8 @@ module from the other branches.
 | M1 Message types | Le Huu Duy | Message struct, creator-based creation, priority mapping (`duy-message`) | `include/msg.h`, `src/msg.c` |
 | M2 Priority queues | Woudneh Naomi Eskinder | Three-lane queue design, strict-priority selection from a critical-section snapshot (`duy-message`, `message_queue.c` + `scheduling.c`); baseline FIFO mode, unit test, blocking-receive fix (`Naomi`) | `src/queues.c/h`, `test/test_queue.c` |
 | M3 Security | Denis Mathis Ghislain | XOR + CRC-32, `Sec_Seal` / `Sec_Open`, PC unit tests (`m3-security`, unchanged) | `src/security.c/h`, `test/test_security.c` |
-| M4 Senders | Harneet Kaur | Sender tasks, burst generator, demo command task | `src/senders.c/h` |
-| M5 Receiver | Harneet Kaur | Receiver task, checksum verification, failure injection | `src/receiver.c/h` |
+| M4 Senders | Mureithi Alvin Kinyua (originally assigned to Harneet Kaur) | Sender tasks, burst generator, demo command task | `src/senders.c/h` |
+| M5 Receiver | Mureithi Alvin Kinyua (originally assigned to Harneet Kaur) | Receiver task, checksum verification, failure injection | `src/receiver.c/h` |
 | M6 Retry | Yadav Roshan Kumar | Slot table, 10/20/40 ms backoff, Emergency retried at once; retry test and log counter (`main`) | `src/retry.c/h`, `test/test_retry.c`, `tools/count_events.py` |
 | M7 Logger | team (based on the logger stub on `main`) | Event codes and log-line format | `src/logger.c/h` |
 | M8 Integration | team | Demo scenario, monitor, acceptance checks, build system, `--baseline` / `make compare` | `src/main.c`, `Makefile`, `CMakeLists.txt` |
